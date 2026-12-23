@@ -20,53 +20,49 @@ public final class AppUpdate {
     private final MainActivity activity;
     private final SharedPreferences prefs;
     private final PackageInfo current;
-    private final View row;
-    private final TextView status;
     private File pending;
 
-    AppUpdate(MainActivity activity, View row, TextView status, Bundle state) {
+    AppUpdate(MainActivity activity, Bundle state) {
         this.activity = activity;
-        this.row = row;
-        this.status = status;
         prefs = activity.getSharedPreferences("updates", Context.MODE_PRIVATE);
         current = UpdatePackage.installed(activity);
-        row.setOnClickListener(v -> options());
         String name = state == null ? null : state.getString(PENDING);
         if (name != null && name.matches("qingke-[0-9]+\\.apk"))
             pending = new File(activity.getCacheDir(), name);
-        idle();
     }
     void save(Bundle state) {
         if (pending != null) state.putString(PENDING,pending.getName());
     }
     private boolean closed() { return activity.isFinishing() || activity.isDestroyed(); }
-    private void idle() {
-        row.setEnabled(true);
-        status.setText(UpdatePackage.version(current));
+    String version() { return UpdatePackage.version(current); }
+    private String repository() {
+        return prefs.getString("repo",activity.getString(R.string.update_repository));
     }
+    void check() { prepare(repository(),null); }
+    private void idle() { activity.setUpdateProgress(null); }
     private void notice(String message) {
         if (closed()) return;
         idle();
         activity.showDialogCard(new AlertDialog.Builder(activity).setTitle("应用更新")
                 .setMessage(message).setPositiveButton("知道了",null).create());
     }
-    private void options() {
+    void options() {
         EditText input = new EditText(activity);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         input.setSingleLine(true);
         input.setHint("用户名/仓库名");
         input.setTextSize(16);
-        input.setText(prefs.getString("repo",activity.getString(R.string.update_repository)));
+        input.setText(repository());
         input.setSelectAllOnFocus(true);
         int pad = Math.round(22 * activity.getResources().getDisplayMetrics().density);
         LinearLayout box = new LinearLayout(activity);
         box.setPadding(pad,0,pad,pad/2);
         box.addView(input,new LinearLayout.LayoutParams(-1,-2));
-        AlertDialog dialog = new AlertDialog.Builder(activity).setTitle("应用更新")
-                .setMessage("当前版本 " + UpdatePackage.version(current)
-                        + "\n\n从 GitHub 公开仓库下载最新正式版，或选择已保存的 APK。")
+        AlertDialog dialog = new AlertDialog.Builder(activity).setTitle("更新设置")
+                .setMessage("当前版本 " + version()
+                        + "\n\n检查更新时使用的 GitHub 公开仓库")
                 .setView(box).setNeutralButton("本地 APK",(d,i) -> pick())
-                .setNegativeButton("取消",null).setPositiveButton("检查更新",null).create();
+                .setNegativeButton("取消",null).setPositiveButton("保存",null).create();
         dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String repo = UpdatePackage.repository(input.getText().toString());
             if (repo == null) {
@@ -75,7 +71,6 @@ public final class AppUpdate {
             }
             prefs.edit().putString("repo",repo).apply();
             dialog.dismiss();
-            prepare(repo,null);
         }));
         dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
         activity.showDialogCard(dialog);
@@ -102,8 +97,7 @@ public final class AppUpdate {
     }
 
     private void prepare(String repo, Uri uri) {
-        row.setEnabled(false);
-        status.setText(repo == null ? "读取安装包…" : "正在检查…");
+        activity.setUpdateProgress(repo == null ? "读取安装包…" : "正在检查…");
         new Thread(() -> {
             File file = null;
             try {
@@ -117,13 +111,13 @@ public final class AppUpdate {
                     String previous = (repo + "/" + UpdatePackage.code(current)).equals(prefs.getString("checked",""))
                             ? prefs.getString("etag",null) : null;
                     etag = UpdatePackage.download(activity,current,repo,file,previous,
-                            text -> activity.runOnUiThread(() -> status.setText(text)));
+                            text -> activity.runOnUiThread(() -> activity.setUpdateProgress(text)));
                 } else {
                     try (InputStream in = activity.getContentResolver().openInputStream(uri)) {
                         UpdatePackage.copy(in,file,-1,null);
                     }
                 }
-                activity.runOnUiThread(() -> status.setText("校验中…"));
+                activity.runOnUiThread(() -> activity.setUpdateProgress("校验中…"));
                 PackageInfo next = UpdatePackage.inspect(activity,file,current);
                 if (repo != null && etag != null) prefs.edit().putString("etag",etag)
                         .putString("checked",repo + "/" + UpdatePackage.code(next)).apply();
@@ -167,8 +161,7 @@ public final class AppUpdate {
     }
 
     private void install(File file) {
-        row.setEnabled(false);
-        status.setText("准备安装…");
+        activity.setUpdateProgress("准备安装…");
         new Thread(() -> {
             PackageInstaller installer = activity.getPackageManager().getPackageInstaller();
             int id = -1;

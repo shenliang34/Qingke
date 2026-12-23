@@ -1,7 +1,6 @@
 package cn.qingke.widget;
 
 import android.app.*;
-import android.appwidget.AppWidgetManager;
 import android.content.*;
 import android.content.res.ColorStateList;
 import android.graphics.*;
@@ -36,6 +35,8 @@ public final class MainActivity extends Activity {
     private boolean askingPermission;
     private static final int LOCATION_REQUEST = 42;
     private AppUpdate appUpdate;
+    private View updateSettings, checkUpdate, checkIcon, checkSpinner;
+    private TextView checkLabel;
     private int generation;
 
     private int dp(float n) { return Math.round(n * getResources().getDisplayMetrics().density); }
@@ -121,7 +122,7 @@ public final class MainActivity extends Activity {
             return insets;
         });
         LinearLayout body = box(true);
-        body.setPadding(dp(22),dp(18),dp(22),dp(18));
+        body.setPadding(dp(22),dp(12),dp(22),dp(14));
         scroll.addView(body,new ScrollView.LayoutParams(MATCH,WRAP));
         setContentView(scroll);
 
@@ -139,7 +140,7 @@ public final class MainActivity extends Activity {
         add(bar,help,42,42,0,0,0);
 
         preview = new FrameLayout(this);
-        add(body,preview,MATCH,160,16,0,0);
+        add(body,preview,MATCH,160,12,0,0);
         preview.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> {
             int width = Math.round((r-l) / getResources().getDisplayMetrics().density);
             if (width < 1 || cardWidth == width) return;
@@ -148,7 +149,7 @@ public final class MainActivity extends Activity {
             preview.getLayoutParams().height = dp(cardHeight);
             preview.post(() -> { preview.requestLayout(); showPreview(); });
         });
-        heading(body,"背景风格",23);
+        heading(body,"背景风格",18);
         LinearLayout themes = box(false);
         add(body,themes,MATCH,WRAP,13,0,0);
         for(int i = 0; i < frames.length; i++) {
@@ -185,7 +186,7 @@ public final class MainActivity extends Activity {
             captions[i] = label(ClockWidget.NAMES[i],14,MUTED,false);
             add(item,captions[i],WRAP,21,6,0,0);
         }
-        heading(body,"组件设置",21);
+        heading(body,"组件设置",16);
         LinearLayout settings = box(true); settings.setBackground(shape(SURFACE,22));
         add(body,settings,MATCH,WRAP,13,0,0);
         LinearLayout color = row(settings,R.drawable.ic_type,"文字颜色");
@@ -226,11 +227,12 @@ public final class MainActivity extends Activity {
             else refresh();
         });
         divider(settings);
-        LinearLayout update = row(settings,R.drawable.ic_update,"应用更新");
-        TextView version = label("",13,MUTED,false);
-        add(update,version,WRAP,WRAP,0,0,0);
+        appUpdate = new AppUpdate(this,state);
+        LinearLayout update = row(settings,R.drawable.ic_update,"更新设置");
+        updateSettings = update;
+        add(update,label(appUpdate.version(),13,MUTED,false),WRAP,WRAP,0,0,0);
         add(update,icon(R.drawable.ic_next,MUTED),17,17,0,6,0);
-        appUpdate = new AppUpdate(this,update,version,state);
+        update.setOnClickListener(v -> appUpdate.options());
         source = label("",12,0xFF939DB4,false);
         source.setOnClickListener(v -> {
             try { startActivity(prefs.contains("miCity") ? ClockWidget.weatherIntent(this) :
@@ -238,14 +240,31 @@ public final class MainActivity extends Activity {
             catch (ActivityNotFoundException ignored) { instructions(); }
         });
         add(body,source,WRAP,36,2,4,0);
-        add(body,new Space(this),MATCH,18,0,0,1);
-        LinearLayout pin = box(false);
-        pin.setGravity(Gravity.CENTER);
-        pin.setBackground(ripple(ACCENT,28));
-        pin.setOnClickListener(v -> pin());
-        add(pin,icon(R.drawable.ic_plus,DARK),21,21,0,0,0);
-        add(pin,label("添加到桌面",17,DARK,true),WRAP,WRAP,0,7,0);
-        add(body,pin,MATCH,56,0,0,0);
+        add(body,new Space(this),MATCH,6,0,0,1);
+        LinearLayout check = box(false);
+        checkUpdate = check;
+        check.setGravity(Gravity.CENTER);
+        check.setBackground(ripple(ACCENT,28));
+        check.setOnClickListener(v -> appUpdate.check());
+        checkIcon = icon(R.drawable.ic_refresh,DARK);
+        ProgressBar spinner = new ProgressBar(this,null,android.R.attr.progressBarStyleSmall);
+        spinner.setIndeterminateTintList(ColorStateList.valueOf(DARK));
+        checkSpinner = spinner;
+        checkLabel = label("",17,DARK,true);
+        add(check,checkIcon,21,21,0,0,0);
+        add(check,spinner,21,21,0,0,0);
+        add(check,checkLabel,WRAP,WRAP,0,8,0);
+        add(body,check,MATCH,56,0,0,0);
+        setUpdateProgress(null);
+    }
+
+    void setUpdateProgress(String message) {
+        boolean busy = message != null;
+        updateSettings.setEnabled(!busy);
+        checkUpdate.setEnabled(!busy);
+        checkIcon.setVisibility(busy ? View.GONE : View.VISIBLE);
+        checkSpinner.setVisibility(busy ? View.VISIBLE : View.GONE);
+        checkLabel.setText(busy ? message : "检查更新");
     }
 
     private int themeIndex() { return prefs.getInt("theme",0); }
@@ -301,7 +320,7 @@ public final class MainActivity extends Activity {
     private void apply() { showPreview(); ClockWidget.updateAll(this); }
     private void instructions() {
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle("把晴刻放到桌面")
-                .setMessage("点击「添加到桌面」并按系统提示确认。也可以长按桌面空白处，在安卓小部件中找到「晴刻」。\n\n点时间打开闹钟，点天气打开小米天气，点组件空白处打开晴刻。小米天气的城市由天气应用管理。\n\n选择「透明」可直接显示在壁纸上。各主题可单独设置文字颜色，所有晴刻组件共用设置。")
+                .setMessage("长按桌面空白处，打开「添加小部件」，找到「晴刻」并拖到桌面。小米手机可在「安卓小部件」列表中查找。请预留 4 × 2 格空间。\n\n点时间打开闹钟，点天气打开小米天气，点组件空白处打开晴刻。小米天气的城市由天气应用管理。\n\n选择「透明」可直接显示在壁纸上。各主题可单独设置文字颜色，所有晴刻组件共用设置。")
                 .setPositiveButton("知道了",null).create();
         showDialogCard(dialog);
     }
@@ -318,18 +337,6 @@ public final class MainActivity extends Activity {
         dialog.show();
         int width = getResources().getDisplayMetrics().widthPixels;
         dialog.getWindow().setLayout(Math.min(dp(420),width - dp(40)),WRAP);
-    }
-    private void pin() {
-        AppWidgetManager m = AppWidgetManager.getInstance(this);
-        try {
-            if (m.isRequestPinAppWidgetSupported()) {
-                Bundle options = new Bundle();
-                if (cardWidth > 0) options.putParcelable(AppWidgetManager.EXTRA_APPWIDGET_PREVIEW,
-                        ClockWidget.render(this,cardWidth,cardHeight,true));
-                if (m.requestPinAppWidget(ClockWidget.provider(this),options,null)) return;
-            }
-        } catch (RuntimeException ignored) { }
-        instructions();
     }
     private void status() {
         boolean mi = prefs.contains("miCity");
