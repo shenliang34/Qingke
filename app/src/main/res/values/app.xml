@@ -1,0 +1,24 @@
+<resources>
+    <string name="app_name">晴刻</string>
+    <string name="update_repository" translatable="false">shenliang34/Qingke</string>
+    <string name="widget_name">晴刻 · 时钟天气</string>
+    <string name="widget_description">每秒走动的时钟、日期与城市天气</string>
+    <string name="date_format">M月d日　EEEE</string>
+    <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowShowWallpaper">true</item>
+        <item name="android:colorAccent">#B8C9FF</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
+    <style name="WidgetType">
+        <item name="android:shadowColor">#55000000</item>
+        <item name="android:shadowDy">1.5</item>
+        <item name="android:shadowRadius">4</item>
+    </style>
+    <color name="icon_bg">#263D76</color>
+</resources>

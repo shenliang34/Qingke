@@ -1,0 +1,497 @@
+package cn.qingke.widget;
+
+import android.app.*;
+import android.appwidget.AppWidgetManager;
+import android.content.*;
+import android.content.res.ColorStateList;
+import android.graphics.*;
+import android.graphics.drawable.*;
+import android.net.Uri;
+import android.os.*;
+import android.view.*;
+import android.view.inputmethod.EditorInfo;
+import android.widget.*;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+
+public final class MainActivity extends Activity {
+    private static final int MATCH = -1, WRAP = -2;
+    private static final int INK = 0xFFF4F6FF, MUTED = 0xFFA1ABBF, ACCENT = 0xFFB4C9FF;
+    private static final int SURFACE = 0xFF1C212E, DARK = 0xFF14244A;
+    private SharedPreferences prefs;
+    private FrameLayout preview;
+    private int cardWidth, cardHeight;
+    private final FrameLayout[] frames = new FrameLayout[ClockWidget.NAMES.length];
+    private final TextView[] captions = new TextView[frames.length];
+    private final ImageView[] checks = new ImageView[frames.length];
+    private TextView city, updated, colorText, source;
+    private boolean retryLocation;
+    private View swatch;
+    private ScrollView scroll;
+    private Integer draftColor;
+    private Switch seconds;
+    private boolean fetching;
+    private PhoneLocation locating;
+    private boolean askingPermission;
+    private static final int LOCATION_REQUEST = 42;
+    private AppUpdate appUpdate;
+    private int generation;
+
+    private int dp(float n) { return Math.round(n * getResources().getDisplayMetrics().density); }
+    private GradientDrawable shape(int color, int radius) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(color); d.setCornerRadius(dp(radius)); return d;
+    }
+    private Drawable ripple(int color, int radius) {
+        return new RippleDrawable(ColorStateList.valueOf(0x306A87CE), shape(color,radius), shape(INK,radius));
+    }
+    private LinearLayout box(boolean vertical) {
+        LinearLayout v = new LinearLayout(this);
+        v.setOrientation(vertical ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        v.setGravity(vertical ? Gravity.START : Gravity.CENTER_VERTICAL);
+        return v;
+    }
+    private TextView label(String text, float size, int color, boolean medium) {
+        TextView v = new TextView(this); v.setText(text); v.setTextSize(size); v.setTextColor(color);
+        if (medium) v.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        v.setIncludeFontPadding(false); v.setGravity(Gravity.CENTER_VERTICAL);
+        return v;
+    }
+    private ImageView icon(int resource, int tint) {
+        ImageView v = new ImageView(this); v.setImageResource(resource);
+        if(tint != 0) v.setColorFilter(tint);
+        return v;
+    }
+    private void add(LinearLayout parent, View child, int w, int h, int top, int start, float weight) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(w > 0 ? dp(w) : w,h > 0 ? dp(h) : h,weight);
+        lp.topMargin = dp(top); lp.setMarginStart(dp(start)); parent.addView(child,lp);
+    }
+    private void heading(LinearLayout body, String title, int space) {
+        add(body,label(title,17,INK,true),WRAP,25,space,2,0);
+    }
+    private LinearLayout row(LinearLayout parent, int res, String title) {
+        LinearLayout v = box(false);
+        v.setPadding(dp(18),0,dp(18),0);
+        v.setBackground(ripple(0,18));
+        add(v,icon(res,ACCENT),21,21,0,0,0);
+        add(v,label(title,15,INK,false),0,WRAP,0,13,1);
+        add(parent,v,MATCH,55,0,0,0);
+        return v;
+    }
+    private void divider(LinearLayout parent) {
+        View d = new View(this); d.setBackgroundColor(0x16FFFFFF);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(MATCH,1);
+        lp.setMargins(dp(52),0,dp(18),0); parent.addView(d,lp);
+    }
+
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        prefs = Weather.prefs(this);
+        if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
+        else getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE |
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+        // Leave only the preview window open to the system wallpaper, without reading it.
+        scroll = new ScrollView(this) {
+            private final Drawable background = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[]{0xFF1B2338, 0xFF111520, 0xFF10131B, 0xFF10131B});
+            private final Rect rect = new Rect();
+            private final Path mask = new Path();
+            @Override protected void dispatchDraw(Canvas canvas) {
+                int state = canvas.save();
+                if (themeIndex() == ClockWidget.CLEAR && preview.getWidth() > 0) {
+                    preview.getDrawingRect(rect);
+                    offsetDescendantRectToMyCoords(preview, rect);
+                    mask.rewind();
+                    mask.addRoundRect(rect.left,rect.top,rect.right,rect.bottom,dp(26),dp(26),Path.Direction.CW);
+                    canvas.clipOutPath(mask);
+                }
+                background.setBounds(0,getScrollY(),getWidth(),getScrollY()+getHeight());
+                background.draw(canvas);
+                canvas.restoreToCount(state);
+                super.dispatchDraw(canvas);
+            }
+        };
+        scroll.setFillViewport(true);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setClipToPadding(false);
+        scroll.setOnApplyWindowInsetsListener((v,insets) -> {
+            v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
+                    insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+            return insets;
+        });
+        LinearLayout body = box(true);
+        body.setPadding(dp(22),dp(18),dp(22),dp(18));
+        scroll.addView(body,new ScrollView.LayoutParams(MATCH,WRAP));
+        setContentView(scroll);
+
+        LinearLayout bar = box(false);
+        add(body,bar,MATCH,46,0,0,0);
+        add(bar,label("晴刻",29,INK,true),WRAP,WRAP,0,1,0);
+        TextView badge = label("4 × 2",12,0xFFCFDAF7,true);
+        badge.setBackground(shape(0x1FFFFFFF,9)); badge.setGravity(Gravity.CENTER);
+        add(bar,badge,49,24,0,12,0);
+        add(bar,new Space(this),0,1,0,0,1);
+        ImageView help = icon(R.drawable.ic_help,0xFFD5DDF1);
+        help.setContentDescription("使用帮助"); help.setPadding(dp(9),dp(9),dp(9),dp(9));
+        help.setBackground(ripple(0,22));
+        help.setOnClickListener(v -> instructions());
+        add(bar,help,42,42,0,0,0);
+
+        preview = new FrameLayout(this);
+        add(body,preview,MATCH,160,16,0,0);
+        preview.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> {
+            int width = Math.round((r-l) / getResources().getDisplayMetrics().density);
+            if (width < 1 || cardWidth == width) return;
+            cardWidth = width;
+            cardHeight = Math.round(Math.min(224, width * 0.465f));
+            preview.getLayoutParams().height = dp(cardHeight);
+            preview.post(() -> { preview.requestLayout(); showPreview(); });
+        });
+        heading(body,"背景风格",23);
+        LinearLayout themes = box(false);
+        add(body,themes,MATCH,WRAP,13,0,0);
+        for(int i = 0; i < frames.length; i++) {
+            final int index = i;
+            LinearLayout item = box(true); item.setGravity(Gravity.CENTER_HORIZONTAL);
+            item.setOnClickListener(v -> {
+                prefs.edit().putInt("theme", index).apply();
+                decorate(); apply();
+            });
+            add(themes,item,0,WRAP,0,i == 0 ? 0 : 6,1);
+            FrameLayout border = frames[i] = new FrameLayout(this);
+            border.setPadding(dp(4),dp(4),dp(4),dp(4));
+            add(item,border,MATCH,60,0,0,0);
+            ImageView thumb = icon(ClockWidget.ART[i],0);
+            thumb.setScaleType(ImageView.ScaleType.FIT_XY);
+            if (i == ClockWidget.CLEAR) {
+                int s = dp(8);
+                Bitmap tile = Bitmap.createBitmap(10*s,8*s,Bitmap.Config.ARGB_8888);
+                Canvas canvas = new Canvas(tile);
+                canvas.drawColor(0xFF394358);
+                Paint p = new Paint(); p.setColor(0xFF59657C);
+                for(int y=0;y<8;y++) for (int x=y%2;x<10;x+=2)
+                    canvas.drawRect(x*s,y*s,(x+1)*s,(y+1)*s,p);
+                BitmapDrawable grid = new BitmapDrawable(getResources(),tile);
+                thumb.setImageDrawable(grid);
+            }
+            thumb.setBackground(shape(SURFACE,13)); thumb.setClipToOutline(true);
+            border.addView(thumb, new FrameLayout.LayoutParams(MATCH,MATCH));
+            ImageView check = checks[i] = icon(R.drawable.ic_check,DARK);
+            check.setBackground(shape(ACCENT,12));
+            check.setPadding(dp(3),dp(3),dp(3),dp(3));
+            FrameLayout.LayoutParams tick = new FrameLayout.LayoutParams(dp(19),dp(19),Gravity.END|Gravity.TOP);
+            tick.topMargin = dp(6); tick.rightMargin = dp(6); border.addView(check,tick);
+            captions[i] = label(ClockWidget.NAMES[i],14,MUTED,false);
+            add(item,captions[i],WRAP,21,6,0,0);
+        }
+        heading(body,"组件设置",21);
+        LinearLayout settings = box(true); settings.setBackground(shape(SURFACE,22));
+        add(body,settings,MATCH,WRAP,13,0,0);
+        LinearLayout color = row(settings,R.drawable.ic_type,"文字颜色");
+        swatch = new View(this);
+        add(color,swatch,18,18,0,0,0);
+        colorText = label("",14,MUTED,false);
+        add(color,colorText,WRAP,WRAP,0,8,0);
+        add(color,icon(R.drawable.ic_next,MUTED),17,17,0,6,0);
+        color.setOnClickListener(v -> chooseColor());
+        decorate();
+        divider(settings);
+        LinearLayout place = row(settings,R.drawable.ic_location,"天气城市");
+        city = label(Weather.city(prefs),14,MUTED,false);
+        city.setMaxWidth(dp(150)); city.setSingleLine(); city.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        add(place,city,WRAP,WRAP,0,0,0);
+        add(place,icon(R.drawable.ic_next,MUTED),17,17,0,6,0);
+        place.setOnClickListener(v -> locationOptions());
+        divider(settings);
+        LinearLayout time = row(settings,R.drawable.ic_clock,"显示秒数");
+        seconds = new Switch(this);
+        seconds.setChecked(prefs.getBoolean("seconds", true));
+        seconds.setContentDescription("显示秒数");
+        seconds.setThumbTintList(ColorStateList.valueOf(INK));
+        seconds.setTrackTintList(new ColorStateList(new int[][]{{android.R.attr.state_checked},{}},
+                new int[]{0xFF799CFF,0xFF52596A}));
+        seconds.setOnCheckedChangeListener((v,on) -> {
+            prefs.edit().putBoolean("seconds",on).apply(); apply();
+        });
+        add(time,seconds,WRAP,WRAP,0,0,0);
+        time.setOnClickListener(v -> seconds.toggle());
+        divider(settings);
+        LinearLayout status = row(settings,R.drawable.ic_weather,"天气更新");
+        updated = label("",13,MUTED,false);
+        add(status,updated,WRAP,WRAP,0,0,0);
+        add(status,icon(R.drawable.ic_refresh,ACCENT),18,18,0,9,0);
+        status.setOnClickListener(v -> {
+            if (retryLocation || Weather.automatic(prefs) || !prefs.contains("coords")) useLocation();
+            else refresh();
+        });
+        divider(settings);
+        LinearLayout update = row(settings,R.drawable.ic_update,"应用更新");
+        TextView version = label("",13,MUTED,false);
+        add(update,version,WRAP,WRAP,0,0,0);
+        add(update,icon(R.drawable.ic_next,MUTED),17,17,0,6,0);
+        appUpdate = new AppUpdate(this,update,version,state);
+        source = label("",12,0xFF939DB4,false);
+        source.setOnClickListener(v -> {
+            try { startActivity(prefs.contains("miCity") ? ClockWidget.weatherIntent(this) :
+                    new Intent(Intent.ACTION_VIEW, Uri.parse("https://open-meteo.com/"))); }
+            catch (ActivityNotFoundException ignored) { instructions(); }
+        });
+        add(body,source,WRAP,36,2,4,0);
+        add(body,new Space(this),MATCH,18,0,0,1);
+        LinearLayout pin = box(false);
+        pin.setGravity(Gravity.CENTER);
+        pin.setBackground(ripple(ACCENT,28));
+        pin.setOnClickListener(v -> pin());
+        add(pin,icon(R.drawable.ic_plus,DARK),21,21,0,0,0);
+        add(pin,label("添加到桌面",17,DARK,true),WRAP,WRAP,0,7,0);
+        add(body,pin,MATCH,56,0,0,0);
+    }
+
+    private int themeIndex() { return prefs.getInt("theme",0); }
+    private void chooseColor() {
+        int theme = themeIndex();
+        String key = ClockWidget.colorKey(theme);
+        ColorEditor editor = new ColorEditor(this, prefs.getInt(key,ClockWidget.MAIN[theme]),
+                color -> {
+                    draftColor = color;
+                    if (color == 0) showPreview();
+                    else for (int id : new int[]{R.id.time,R.id.seconds,R.id.date,R.id.temp,R.id.weather_text}) {
+                        TextView text = preview.findViewById(id);
+                        if (text != null) text.setTextColor(color);
+                    }
+                },
+                color -> {
+                    if (color != 0 && draftColor == null) return;
+                    if (color == 0) prefs.edit().remove(key).apply();
+                    else prefs.edit().putInt(key,color).apply();
+                    decorate();
+                    ClockWidget.updateAll(this);
+                });
+        editor.setOnDismissListener(d -> { draftColor = null; showPreview(); });
+        editor.show();
+    }
+    private void decorate() {
+        int theme = themeIndex();
+        int color = prefs.getInt(ClockWidget.colorKey(theme),0);
+        GradientDrawable dot = shape(color == 0 ? ClockWidget.MAIN[theme] : color,10);
+        dot.setStroke(dp(1),0x55FFFFFF);
+        swatch.setBackground(dot);
+        colorText.setText(color == 0 ? "主题默认" : ColorEditor.hex(color));
+        scroll.invalidate();
+        for (int i=0; i<frames.length; i++) {
+            boolean chosen = i == theme;
+            GradientDrawable d = shape(0,17);
+            if (chosen) d.setStroke(dp(2),ACCENT);
+            frames[i].setBackground(d);
+            checks[i].setVisibility(chosen ? View.VISIBLE : View.GONE);
+            captions[i].setTextColor(chosen ? ACCENT : MUTED);
+            ((View)frames[i].getParent()).setSelected(chosen);
+        }
+    }
+    private void showPreview() {
+        if (cardWidth == 0) return;
+        RemoteViews rv = draftColor == null ? ClockWidget.render(this,cardWidth,cardHeight,false)
+                : ClockWidget.render(this,cardWidth,cardHeight,false,themeIndex(),draftColor);
+        preview.removeAllViews();
+        View root = rv.apply(this,preview);
+        root.setOnClickListener(null);
+        preview.addView(root, new FrameLayout.LayoutParams(MATCH,MATCH));
+    }
+    private void apply() { showPreview(); ClockWidget.updateAll(this); }
+    private void instructions() {
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("把晴刻放到桌面")
+                .setMessage("点击「添加到桌面」并按系统提示确认。也可以长按桌面空白处，在安卓小部件中找到「晴刻」。\n\n点时间打开闹钟，点天气打开小米天气，点组件空白处打开晴刻。小米天气的城市由天气应用管理。\n\n选择「透明」可直接显示在壁纸上。各主题可单独设置文字颜色，所有晴刻组件共用设置。")
+                .setPositiveButton("知道了",null).create();
+        showDialogCard(dialog);
+    }
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request,result,data);
+        appUpdate.onResult(request,result,data);
+    }
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        appUpdate.save(out);
+    }
+    void showDialogCard(AlertDialog dialog) {
+        dialog.getWindow().setBackgroundDrawable(shape(SURFACE,24));
+        dialog.show();
+        int width = getResources().getDisplayMetrics().widthPixels;
+        dialog.getWindow().setLayout(Math.min(dp(420),width - dp(40)),WRAP);
+    }
+    private void pin() {
+        AppWidgetManager m = AppWidgetManager.getInstance(this);
+        try {
+            if (m.isRequestPinAppWidgetSupported()) {
+                Bundle options = new Bundle();
+                if (cardWidth > 0) options.putParcelable(AppWidgetManager.EXTRA_APPWIDGET_PREVIEW,
+                        ClockWidget.render(this,cardWidth,cardHeight,true));
+                if (m.requestPinAppWidget(ClockWidget.provider(this),options,null)) return;
+            }
+        } catch (RuntimeException ignored) { }
+        instructions();
+    }
+    private void status() {
+        boolean mi = prefs.contains("miCity");
+        source.setText(mi ? "天气数据来自小米天气" : "天气数据来自 Open-Meteo");
+        String prefix = mi ? "小米天气 · " : (Weather.automatic(prefs) ? "定位 · " : "");
+        city.setText(prefix + Weather.displayCity(prefs));
+        long when = prefs.getLong("updated",0);
+        updated.setText(when == 0 ? "点击刷新" : (Weather.expired(prefs) ? "已过期" :
+                new SimpleDateFormat("HH:mm",Locale.CHINA).format(new Date(when)) + " 已更新"));
+    }
+    @Override public void onResume() {
+        super.onResume();
+        if (askingPermission || locating != null || fetching) return;
+        status(); showPreview();
+        if (!prefs.getBoolean("locationOffered",false)) {
+            prefs.edit().putBoolean("locationOffered",true).apply();
+            useLocation();
+        } else if ((prefs.getBoolean("pendingLocation",false) ||
+                (Weather.automatic(prefs) && PhoneLocation.due(prefs))) && PhoneLocation.permission(this)
+                && PhoneLocation.enabled(this)) {
+            locate();
+        } else if (prefs.contains("coords") && System.currentTimeMillis() - prefs.getLong("updated",0) > Weather.HOUR / 2) {
+            refresh();
+        }
+    }
+    @Override protected void onStop() {
+        if (locating != null) { locating.stop(); locating = null; }
+        super.onStop();
+    }
+    private void locationOptions() {
+        String detail = prefs.getString("region","");
+        String title = Weather.automatic(prefs) && !detail.isEmpty() ? detail : "天气城市";
+        String[] options = {"使用当前位置", "手动选择城市"};
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(title)
+            .setItems(options,(d,index) -> {
+                if (index == 0) useLocation(); else chooseCity();
+            }).setNegativeButton("取消",null).create();
+        showDialogCard(dialog);
+    }
+    private void useLocation() {
+        if (askingPermission || locating != null) return;
+        prefs.edit().putBoolean("pendingLocation",true).apply();
+        if (!PhoneLocation.permission(this)) {
+            askingPermission = true;
+            requestPermissions(new String[]{android.Manifest.permission.ACCESS_COARSE_LOCATION},LOCATION_REQUEST);
+            return;
+        }
+        locate();
+    }
+    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] grants) {
+        super.onRequestPermissionsResult(code,permissions,grants);
+        if (code != LOCATION_REQUEST) return;
+        askingPermission=false;
+        if (PhoneLocation.permission(this)) locate();
+        else if (!isFinishing()) {
+            status();
+            AlertDialog d = new AlertDialog.Builder(this).setTitle("未开启定位")
+                .setMessage("允许使用大致位置后，晴刻可以显示所在区县的天气。你也可以保留手动选择的城市。")
+                .setPositiveButton("应用设置",(a,i) -> startActivity(new Intent(
+                    android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName()))))
+                .setNeutralButton("手动选城市",(a,i) -> chooseCity()).setNegativeButton("取消",null).create();
+            showDialogCard(d);
+        }
+    }
+    private void locate() {
+        if (locating != null) return;
+        if (!PhoneLocation.enabled(this)) {
+            AlertDialog dialog = new AlertDialog.Builder(this).setTitle("手机定位已关闭")
+                .setMessage("请打开系统定位后再试，或手动选择天气城市。")
+                .setPositiveButton("定位设置",(d,i) -> startActivity(new Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)))
+                .setNegativeButton("取消",null).create();
+            showDialogCard(dialog);
+            return;
+        }
+        generation++; fetching = false;
+        city.setText("正在定位…");
+        updated.setText("获取位置中");
+        locating = new PhoneLocation(this, place -> {
+            locating=null;
+            if (isDestroyed() || isFinishing()) return;
+            if (place == null) {
+                retryLocation = true;
+                status();
+                updated.setText("定位失败，点此重试");
+                Toast.makeText(this,"暂时无法定位，已保留原城市。可在「天气城市」中重试。",Toast.LENGTH_SHORT).show();
+                return;
+            }
+            retryLocation = false;
+            Weather.select(this,place,true);
+            status(); showPreview(); refresh();
+        });
+        locating.start(10000);
+    }
+    private void refresh() {
+        if (fetching) return;
+        int task = ++generation;
+        fetching = true; updated.setText("更新中…");
+        Weather.refresh(this,ok -> {
+            if (isDestroyed() || task != generation) return;
+            fetching = false;
+            showPreview();
+            if (ok) status();
+            else updated.setText(Weather.expired(prefs) ? "失败，点此重试" : "暂用上次数据");
+        });
+    }
+    private void chooseCity() {
+        LinearLayout box = box(true); box.setPadding(dp(22),dp(14),dp(22),0);
+        EditText field = new EditText(this);
+        field.setSingleLine(); field.setHint("输入城市名，例如上海");
+        field.setTextSize(16); field.setTextColor(INK); field.setHintTextColor(MUTED);
+        field.setBackground(shape(0xFF101520,14)); field.setPadding(dp(14),0,dp(14),0);
+        field.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        add(box,field,MATCH,50,0,0,0);
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("天气城市").setView(box)
+                .setNegativeButton("取消",null).setPositiveButton("搜索",null).create();
+        dialog.setOnShowListener(d -> {
+            View btn = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+            btn.setOnClickListener(v -> {
+                String name = field.getText().toString().trim();
+                if (name.isEmpty()) { field.setError("请输入城市名"); return; }
+                btn.setEnabled(false); field.setEnabled(false);
+                dialog.setTitle("正在搜索…");
+                Weather.search(name, places -> {
+                    if (!dialog.isShowing() || isDestroyed()) return;
+                    btn.setEnabled(true); field.setEnabled(true); dialog.setTitle("天气城市");
+                    if (places == null || places.isEmpty()) {
+                        field.setError(places == null ? "网络不可用，请稍后再试" : "没有找到该城市，请试试其他名称");
+                        field.requestFocus(); return;
+                    }
+                    dialog.dismiss();
+                    BaseAdapter adapter = new BaseAdapter() {
+                        public int getCount() { return places.size(); }
+                        public Object getItem(int i) { return places.get(i); }
+                        public long getItemId(int i) { return i; }
+                        public View getView(int i, View recycled, ViewGroup parent) {
+                            Weather.Place place = places.get(i);
+                            LinearLayout row = box(false);
+                            row.setPadding(dp(24),dp(13),dp(20),dp(13));
+                            add(row,icon(R.drawable.ic_location,ACCENT),19,19,0,0,0);
+                            LinearLayout texts = box(true);
+                            add(texts,label(place.name,16,INK,true),MATCH,WRAP,0,0,0);
+                            if (!place.region.isEmpty())
+                                add(texts,label(place.region,13,MUTED,false),MATCH,WRAP,4,0,0);
+                            add(row,texts,0,WRAP,0,13,1);
+                            add(row,icon(R.drawable.ic_next,MUTED),16,16,0,0,0);
+                            return row;
+                        }
+                    };
+                    AlertDialog results = new AlertDialog.Builder(this).setTitle("选择城市").setAdapter(adapter,(a,i) -> {
+                        Weather.Place chosen = places.get(i);
+                        if (locating != null) { locating.stop(); locating=null; }
+                        retryLocation = false;
+                        Weather.select(this,chosen,false);
+                        fetching = false; status(); showPreview(); refresh();
+                    }).setNegativeButton("取消", null).create();
+                    showDialogCard(results);
+                });
+            });
+            field.setOnEditorActionListener((v,action,event) -> { btn.performClick(); return true; });
+        });
+        dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        field.requestFocus();
+        showDialogCard(dialog);
+    }
+}

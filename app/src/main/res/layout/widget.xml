@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:layoutDirection="ltr">
+    <ImageView android:id="@+id/art" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:scaleType="fitXY" android:src="@drawable/dusk" android:importantForAccessibility="no"/>
+    <LinearLayout android:id="@+id/content" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:orientation="horizontal" android:paddingStart="17dp" android:paddingEnd="17dp"
+        android:paddingTop="12dp" android:baselineAligned="false">
+        <LinearLayout android:id="@+id/clock_area" android:layout_width="0dp" android:layout_weight="1.65"
+            android:layout_height="wrap_content" android:orientation="vertical">
+            <LinearLayout android:id="@+id/digits" android:layout_width="match_parent" android:layout_height="52dp"
+                android:orientation="horizontal" android:gravity="start|top" android:baselineAligned="true">
+                <TextClock style="@style/WidgetType" android:id="@+id/time" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:format12Hour="HH:mm" android:format24Hour="HH:mm" android:textColor="#FFFFFF"
+                    android:fontFamily="sans-serif-medium" android:fontFeatureSettings="tnum" android:letterSpacing="-0.045"
+                    android:textSize="43dp" android:includeFontPadding="false" android:singleLine="true"/>
+                <TextClock style="@style/WidgetType" android:id="@+id/seconds" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:format12Hour=":ss" android:format24Hour=":ss" android:textColor="#FFDAA6"
+                    android:fontFamily="sans-serif-medium" android:fontFeatureSettings="tnum" android:letterSpacing="-0.02"
+                    android:layout_marginStart="2dp" android:textSize="22dp" android:includeFontPadding="false" android:singleLine="true"/>
+            </LinearLayout>
+            <TextClock style="@style/WidgetType" android:id="@+id/date" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:format12Hour="@string/date_format" android:format24Hour="@string/date_format"
+                android:textColor="#F0F4FF" android:paddingStart="2dp" android:textSize="12dp"
+                android:includeFontPadding="false" android:singleLine="true"/>
+        </LinearLayout>
+        <LinearLayout android:id="@+id/weather_area" android:layout_width="0dp" android:layout_weight="1"
+            android:layout_height="wrap_content" android:orientation="vertical" android:gravity="end">
+            <LinearLayout android:id="@+id/reading" android:layout_width="match_parent" android:layout_height="52dp"
+                android:gravity="end|center_vertical" android:orientation="horizontal" android:baselineAligned="false">
+                <ImageView android:id="@+id/weather_icon" android:layout_width="34dp" android:layout_height="34dp"
+                    android:layout_marginEnd="4dp" android:src="@drawable/partly" android:importantForAccessibility="no"/>
+                <TextView style="@style/WidgetType" android:id="@+id/temp" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:singleLine="true"
+                    android:text="23°" android:textSize="29dp" android:letterSpacing="-0.035" android:textColor="#FFFFFF"/>
+            </LinearLayout>
+            <TextView style="@style/WidgetType" android:id="@+id/weather_text" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:gravity="end" android:maxLines="1" android:ellipsize="end" android:paddingEnd="2dp"
+                android:text="杭州 · 多云" android:textColor="#F0F4FF" android:textSize="12dp" android:includeFontPadding="false"/>
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>
