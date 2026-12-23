@@ -5,6 +5,9 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.Signature;
 import android.os.Build;
+import android.content.res.AssetFileDescriptor;
+import org.json.JSONObject;
+import org.json.JSONException;
 import java.io.*;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -88,42 +91,72 @@ final class UpdatePackage {
         }
     }
 
-    // GitHub redirects this stable URL to a time-limited asset URL. Never store the redirect.
-    static String download(String repo, File target, String previousETag, Progress progress)
+    private static JSONObject metadata(URL url) throws IOException, JSONException {
+        HttpURLConnection conn = ApkTransfer.open(url,null);
+        try {
+            if (conn.getResponseCode() == 404) return null; // APK-only releases still work.
+            if (conn.getResponseCode() != 200) throw new IOException("Metadata unavailable");
+            try (InputStream in = conn.getInputStream()) {
+                byte[] buf = new byte[4096];
+                int count = 0, n;
+                while (count < buf.length && (n = in.read(buf,count,buf.length-count)) != -1) count += n;
+                if (count == buf.length) throw new IOException("Oversized metadata");
+                return new JSONObject(new String(buf,0,count,"UTF-8"));
+            }
+        } finally { conn.disconnect(); }
+    }
+
+    private static long artOffset(Context context) throws IOException {
+        long start = Long.MAX_VALUE;
+        for (int id : new int[]{R.drawable.dawn,R.drawable.dusk,R.drawable.mist}) {
+            try (AssetFileDescriptor fd = context.getResources().openRawResourceFd(id)) {
+                if (fd == null) throw new IOException("Compressed resource");
+                start = Math.min(start,fd.getStartOffset());
+            }
+        }
+        return start;
+    }
+
+    static String download(Context context, PackageInfo current, String repo, File target,
+                           String previousETag, Progress progress)
             throws IOException, Notice {
         if (!repo.equals(repository(repo))) throw new Notice("请检查 GitHub 仓库地址。");
-        URL url = new URL("https://github.com/" + repo + "/releases/latest/download/Qingke.apk");
-        for (int i = 0; i < 6; i++) {
-            String host = url.getHost();
-            if (!url.getProtocol().equals("https") || !(host.equals("github.com")
-                    || host.endsWith(".githubusercontent.com") || host.endsWith(".github.com")))
-                throw new Notice("下载地址不属于 GitHub，已停止更新。");
-            HttpURLConnection conn = (HttpURLConnection)url.openConnection();
-            conn.setInstanceFollowRedirects(false);
-            conn.setConnectTimeout(12000);
-            conn.setReadTimeout(20000);
-            conn.setUseCaches(false);
-            conn.setRequestProperty("Accept-Encoding","identity");
-            conn.setRequestProperty("User-Agent","Qingke Android");
-            try {
-                int status = conn.getResponseCode();
-                if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308) {
-                    String location = conn.getHeaderField("Location");
-                    if (location == null) throw new IOException("Missing redirect");
-                    url = new URL(url,location);
-                    continue;
+        String base = "https://github.com/" + repo + "/releases/latest/download/";
+        URL url = new URL(base + "Qingke.apk");
+        String hash = null;
+        try {
+            JSONObject info = metadata(new URL(base + "Qingke.json"));
+            if (info != null) {
+                long version = info.getLong("versionCode");
+                if (version == code(current)) throw new Notice("已是最新版本。");
+                if (version < code(current)) throw new Notice("当前安装的版本比发布版更新。");
+                hash = info.getString("sha256");
+                long size = info.getLong("size");
+                if (size <= 0 || size > LIMIT) throw new Notice("安装包大小异常。");
+                if (info.has("artStart")) {
+                    progress.show("正在下载更新…");
+                    ApkTransfer.rebuild(url,target,new File(context.getPackageCodePath()),artOffset(context),
+                            size,hash,info.getLong("artStart"),info.getLong("artLength"),info.getString("artSha256"));
+                    return null;
                 }
-                if (status == 404) throw new Notice("未找到安装包。请确认仓库公开，且最新正式版已附上 Qingke.apk。");
-                if (status != 200) throw new Notice("GitHub 返回 " + status + "，请稍后重试或选择本地 APK。");
-                String etag = conn.getHeaderField("ETag");
-                if (etag != null && !etag.isEmpty() && etag.equals(previousETag))
-                    throw new Notice("已是最新版本。");
-                try (InputStream in = conn.getInputStream()) {
-                    copy(in, target, conn.getContentLengthLong(), progress);
-                }
-                return etag;
-            } finally { conn.disconnect(); }
+            }
+        } catch (IOException | JSONException | android.content.res.Resources.NotFoundException e) {
+            progress.show("下载完整安装包…");
         }
-        throw new IOException("Too many redirects");
+        HttpURLConnection conn = ApkTransfer.open(url,null);
+        try {
+            int status = conn.getResponseCode();
+            if (status == 404) throw new Notice("未找到安装包。请确认仓库公开，且最新正式版已附上 Qingke.apk。");
+            if (status != 200) throw new Notice("GitHub 返回 " + status + "，请稍后重试或选择本地 APK。");
+            String etag = conn.getHeaderField("ETag");
+            if (etag != null && !etag.isEmpty() && etag.equals(previousETag))
+                throw new Notice("已是最新版本。");
+            try (InputStream in = conn.getInputStream()) {
+                copy(in,target,conn.getContentLengthLong(),progress);
+            }
+            if (hash != null && !hash.equals(ApkTransfer.sha256(target,0,target.length())))
+                throw new Notice("安装包校验失败，请稍后重新检查。");
+            return etag;
+        } finally { conn.disconnect(); }
     }
 }

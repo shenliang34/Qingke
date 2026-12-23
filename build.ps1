@@ -54,7 +54,36 @@ if (!(Test-Path $key)) {
 }
 Invoke-BuildTool "$tools\apksigner.bat" @('sign','--ks',$key,'--ks-key-alias','androiddebugkey','--ks-pass','pass:android','--key-pass','pass:android','--out',"$build\signed.apk","$build\aligned.apk")
 Invoke-BuildTool "$tools\apksigner.bat" @('verify',"$build\signed.apk")
+if (!$WithChecks) {
+    # Byte offsets in the final signed APK. Use a one-to-one encoding only to search binary data.
+    $bytes = [IO.File]::ReadAllBytes("$build\signed.apk")
+    $encoding = [Text.Encoding]::GetEncoding(28591)
+    $binary = $encoding.GetString($bytes)
+    $metadata = [ordered]@{
+        versionCode = $versionCode
+        size = $bytes.Length
+        sha256 = (Get-FileHash -LiteralPath "$build\signed.apk" -Algorithm SHA256).Hash.ToLowerInvariant()
+    }
+    $start = $bytes.Length
+    $end = 0
+    foreach ($art in 'dawn','dusk','mist') {
+        $image = [IO.File]::ReadAllBytes("$src\res\drawable-nodpi\$art.png")
+        $at = $binary.IndexOf($encoding.GetString($image),[StringComparison]::Ordinal)
+        if ($at -lt 0) { $end = 0; break }
+        $start = [Math]::Min($start,$at)
+        $end = [Math]::Max($end,$at + $image.Length)
+    }
+    if ($end -gt $start) {
+        $sha = [Security.Cryptography.SHA256]::Create()
+        try { $hash = $sha.ComputeHash($bytes,$start,$end-$start) } finally { $sha.Dispose() }
+        $metadata.artStart = $start
+        $metadata.artLength = $end - $start
+        $metadata.artSha256 = [BitConverter]::ToString($hash).Replace('-','').ToLowerInvariant()
+    }
+    [IO.File]::WriteAllText("$build\Qingke.json", ($metadata | ConvertTo-Json -Compress))
+}
 Copy-Item -LiteralPath "$build\signed.apk" -Destination $output -Force
+if (!$WithChecks) { Copy-Item -LiteralPath "$build\Qingke.json" -Destination "$PSScriptRoot\build\Qingke.json" -Force }
 if (Test-Path -LiteralPath "$build\signed.apk.idsig") {
     Copy-Item -LiteralPath "$build\signed.apk.idsig" -Destination "$output.idsig" -Force
 }

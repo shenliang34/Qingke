@@ -116,7 +116,7 @@ public final class AppUpdate {
                 if (repo != null) {
                     String previous = (repo + "/" + UpdatePackage.code(current)).equals(prefs.getString("checked",""))
                             ? prefs.getString("etag",null) : null;
-                    etag = UpdatePackage.download(repo,file,previous,
+                    etag = UpdatePackage.download(activity,current,repo,file,previous,
                             text -> activity.runOnUiThread(() -> status.setText(text)));
                 } else {
                     try (InputStream in = activity.getContentResolver().openInputStream(uri)) {
