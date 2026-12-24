@@ -187,6 +187,25 @@ public final class RenderCheck extends Instrumentation {
                     || v.getLayout().getLineLeft(0)-v.getScrollX() >= v.getWidth()
                     || v.getLayout().getEllipsisCount(0)>0 || (color!=0 && v.getCurrentTextColor()!=color))
                 throw new Exception("Clipping or color in "+name+": "+v.getText());
+            float left = v.getLayout().getLineLeft(0)-v.getScrollX();
+            float right = v.getWidth()-v.getLayout().getLineRight(0)+v.getScrollX();
+            float offset = id==R.id.date || id==R.id.lunar ? (left-right)/2 : id==R.id.time ? right : left;
+            if (Math.abs(offset)>1)
+                throw new Exception("Misaligned in "+name+": "+v.getText());
+        }
+        View row = (View)root.findViewById(R.id.time).getParent();
+        for (int id:new int[]{R.id.date,R.id.lunar}) {
+            View line = root.findViewById(id);
+            if (line.getLeft()!=row.getLeft() || line.getRight()!=row.getRight())
+                throw new Exception("Unequal date and time columns in "+name);
+        }
+        if (seconds) {
+            TextView min = root.findViewById(R.id.minutes), sec = root.findViewById(R.id.seconds);
+            if (min.getLeft()!=sec.getLeft() || min.getRight()!=sec.getRight()
+                    || Math.abs(min.getHeight()-sec.getHeight())>1 || min.getBottom()!=sec.getTop()
+                    || min.getTextScaleX()!=sec.getTextScaleX() || min.getScaleY()!=sec.getScaleY()
+                    || Math.abs(min.getTextSize()-sec.getTextSize())>2)
+                throw new Exception("Minute and second digits differ in "+name);
         }
         save(root,w,h,theme,name,c,result);
     }

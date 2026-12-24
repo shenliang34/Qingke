@@ -11,24 +11,23 @@
             <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="68"
                 android:orientation="horizontal" android:baselineAligned="false">
                 <TextClock style="@style/BigDigit" android:id="@+id/time"
+                    android:layout_marginEnd="2dp" android:gravity="end|center_vertical"
                     android:format12Hour="HH" android:format24Hour="HH"/>
                 <TextClock style="@style/BigDigit" android:id="@+id/full_minutes"
                     android:format12Hour="mm" android:format24Hour="mm" android:visibility="gone"/>
                 <LinearLayout android:id="@+id/minute_stack" android:layout_width="0dp" android:layout_weight="1"
                     android:layout_height="match_parent" android:orientation="vertical">
-                    <TextClock style="@style/CompactDigit" android:id="@+id/minutes"
-                        android:format12Hour="mm" android:format24Hour="mm"
-                        android:layout_weight="48" android:textScaleX="1.12" android:scaleY="1.38"/>
-                    <TextClock style="@style/CompactDigit" android:id="@+id/seconds"
-                        android:format12Hour="ss" android:format24Hour="ss"
-                        android:layout_weight="20" android:textScaleX="2.32" android:scaleY="1.12"/>
+                    <TextClock style="@style/StackedDigit" android:id="@+id/minutes"
+                        android:format12Hour="mm" android:format24Hour="mm"/>
+                    <TextClock style="@style/StackedDigit" android:id="@+id/seconds"
+                        android:format12Hour="ss" android:format24Hour="ss"/>
                 </LinearLayout>
             </LinearLayout>
             <TextClock style="@style/CompactDigit" android:id="@+id/date" android:layout_weight="24"
                 android:format12Hour="yyyy MM dd" android:format24Hour="yyyy MM dd"
-                android:textScaleX="1.12" android:gravity="center"/>
+                android:textScaleX="1.13"/>
             <TextView style="@style/CompactDigit" android:id="@+id/lunar" android:layout_weight="16"
-                android:fontFamily="sans-serif-medium" android:gravity="start|center_vertical"/>
+                android:fontFamily="sans-serif-medium" android:letterSpacing="0.135" android:textScaleX="1.11"/>
         </LinearLayout>
         <ImageView android:id="@+id/weather_area" android:layout_width="0dp" android:layout_weight="3"
             android:layout_height="wrap_content" android:scaleType="fitXY" />
