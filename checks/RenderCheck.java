@@ -10,6 +10,9 @@ import android.view.View;
 import android.widget.*;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import org.json.JSONObject;
 
 // Test-only entry point. Never changes city, theme or pin preferences.
 public final class RenderCheck extends Instrumentation {
@@ -18,7 +21,7 @@ public final class RenderCheck extends Instrumentation {
         Bundle out = new Bundle();
         Context context = getTargetContext();
         android.content.SharedPreferences prefs = Weather.prefs(context);
-        XiaomiWeather available = XiaomiWeather.read(context);
+        XiaomiWeather available = XiaomiWeather.read(context,ClockWidget.fourDays(prefs));
         if (available == null && PhoneLocation.permission(context)) {
             String[] columns = {"city_name","description","temperature","publish_time","temperature_unit"};
             try (android.database.Cursor cur = context.getContentResolver().query(android.net.Uri.parse(
@@ -52,6 +55,7 @@ public final class RenderCheck extends Instrumentation {
                 for (int i=0; i<ClockWidget.NAMES.length; i++) draw(c,356,166,i,"theme"+i,out);
                 draw(c,340,184,ClockWidget.CLEAR,"transparent",out);
                 testPalette(c,out);
+                checkFourDays(c,out);
                 out.putString("weather",ClockWidget.weatherIntent(c).resolveActivity(c.getPackageManager()).flattenToShortString());
                 draw(c,250,110,0,"small",out);
                 draw(c,288,132,0,"medium",out);
@@ -84,27 +88,102 @@ public final class RenderCheck extends Instrumentation {
         if (info != null) result.putString("weatherProvider","exported="+info.exported+" readPermission="+info.readPermission);
     }
     private void testPalette(Context c,Bundle result) throws Exception {
-        View root = ClockWidget.render(c,340,184,false,0).apply(c,new FrameLayout(c));
+        View root = ClockWidget.render(c,340,184,false,0,0,false).apply(c,new FrameLayout(c));
         int chosen = 0xFF65F7CA;
-        ClockWidget.render(c,340,184,false,ClockWidget.CLEAR,chosen).reapply(c,root);
+        ClockWidget.render(c,340,184,false,ClockWidget.CLEAR,chosen,false).reapply(c,root);
         if (((ImageView)root.findViewById(R.id.art)).getDrawable() != null) throw new Exception("Artwork still visible");
         for (int id : new int[]{R.id.time,R.id.seconds,R.id.date,R.id.temp,R.id.weather_text}) {
             if (((TextView)root.findViewById(id)).getCurrentTextColor()!=chosen)
                 throw new Exception("Color was not applied");
         }
         if (!root.findViewById(R.id.weather_area).hasOnClickListeners()) throw new Exception("No weather tap target");
-        ClockWidget.render(c,340,184,false,1,0).reapply(c,root);
+        ClockWidget.render(c,340,184,false,1,0,false).reapply(c,root);
         if (((ImageView)root.findViewById(R.id.art)).getDrawable() == null ||
                 ((TextView)root.findViewById(R.id.time)).getCurrentTextColor()!=ClockWidget.MAIN[1])
             throw new Exception("Theme not restored");
         result.putString("palette","OK");
     }
+    static void checkFourDays(Context c,Bundle result) throws Exception {
+        LocalDate date = LocalDate.of(2026,12,24);
+        if (!"周四 冬月十六".equals(FourDays.lunar(date))
+                || !FourDays.lunar(LocalDate.of(2025,7,25)).endsWith("闰六月初一")
+                || !FourDays.lunar(LocalDate.of(2026,2,17)).endsWith("正月初一"))
+            throw new Exception("Bad lunar date");
+        JSONObject response = new JSONObject("{'timezone':'Asia/Shanghai','daily':{"
+                + "'time':['2026-12-30','2026-12-31','2027-01-01','2027-01-02'],"
+                + "'weather_code':[3,2,0,0],'temperature_2m_min':[1,-2.2,-3,-2],"
+                + "'temperature_2m_max':[8,6.8,1,5]}}");
+        Forecast parsed = Forecast.parse(response);
+        if (parsed.on(LocalDate.of(2027,1,1)).low != -3 || parsed.on(LocalDate.of(2026,12,31)).high != 7
+                || parsed.on(LocalDate.of(2027,1,3)) != null) throw new Exception("Forecast date shift");
+        response.getJSONObject("daily").getJSONArray("time").put(2,"2027-01-03");
+        try { Forecast.parse(response); throw new Exception("Missing day accepted"); }
+        catch (org.json.JSONException expected) { }
+        android.database.MatrixCursor rows = new android.database.MatrixCursor(
+                new String[]{"city_name","weathernamesfrom","tmplows","tmphighs"});
+        for (int i=0;i<4;i++) rows.addRow(new String[]{"宝山区","晴","23","41"});
+        rows.moveToFirst();
+        Forecast mi = XiaomiWeather.daily(rows,"宝山区","0",date);
+        if (mi.on(date.plusDays(3)).low != -5 || mi.on(date).high != 5) throw new Exception("Fahrenheit");
+        rows.moveToPosition(1);
+        if (XiaomiWeather.daily(rows,"宝山区","0",date) != null) throw new Exception("Short Xiaomi forecast");
+        rows.close();
+        Forecast sample = new Forecast(ZoneId.of("Asia/Shanghai"),date);
+        for (int i=0;i<4;i++) sample.set(i,parsed.on(parsed.start.plusDays(i)));
+        for (int theme=0;theme<4;theme++)
+            drawFour(c,340,184,theme,true,0,sample,"four"+theme,result);
+        drawFour(c,233,104,3,true,0,sample,"fourSmall",result);
+        drawFour(c,250,110,2,false,0,sample,"fourNoSeconds",result);
+        drawFour(c,360,192,0,true,0xFFB8F4FF,null,"fourOffline",result);
+    }
+    private static void drawFour(Context c,int width,int height,int theme,boolean seconds,int color,
+                                 Forecast data,String name,Bundle result) throws Exception {
+        RemoteViews rv = ClockWidget.render(c,width,height,false,theme,color,true);
+        LocalDate date = LocalDate.of(2026,12,24);
+        new FourDays(c,theme,color).bind(rv,width,height,seconds,date,date,
+                data == null ? "未定位  待更新" : "宝山区  阴",data == null ? -1 : 3,true,data == null ? "–℃":"8℃",data);
+        View root = rv.apply(c,new FrameLayout(c));
+        if (!root.findViewById(R.id.clock_area).hasOnClickListeners() ||
+                !root.findViewById(R.id.weather_area).hasOnClickListeners() || !root.hasOnClickListeners())
+            throw new Exception("Missing tap targets");
+        if ((root.findViewById(R.id.minute_stack).getVisibility()==View.VISIBLE) != seconds ||
+                (root.findViewById(R.id.full_minutes).getVisibility()==View.VISIBLE) == seconds)
+            throw new Exception("Seconds switch");
+        int[] ids = {R.id.time,R.id.minutes,R.id.seconds,R.id.full_minutes,R.id.date,R.id.lunar};
+        String[] values = {"21","13","44","13","2026 12 24"};
+        for (int i=0;i<values.length;i++) {
+            TextClock clock = root.findViewById(ids[i]);
+            refreshClock(clock);
+            if (clock.getText().length()!=values[i].length()) throw new Exception("Wrong clock format");
+            clock.setText(values[i]);
+        }
+        float d = c.getResources().getDisplayMetrics().density;
+        int w = Math.round(d*width), h = Math.round(d*height);
+        root.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));
+        root.layout(0,0,w,h);
+        root.getViewTreeObserver().dispatchOnPreDraw();
+        for (int id:ids) {
+            TextView v = root.findViewById(id);
+            if (id==R.id.full_minutes ? seconds : !seconds && (id==R.id.minutes || id==R.id.seconds)) continue;
+            if (v.getHeight() <= 0 || v.getLayout().getLineWidth(0)>v.getWidth()+1
+                    || v.getLayout().getLineEnd(0) != v.getText().length()
+                    || v.getLayout().getLineLeft(0)-v.getScrollX() >= v.getWidth()
+                    || v.getLayout().getEllipsisCount(0)>0 || (color!=0 && v.getCurrentTextColor()!=color))
+                throw new Exception("Clipping or color in "+name+": "+v.getText());
+        }
+        save(root,w,h,theme,name,c,result);
+    }
+    private static void refreshClock(TextClock clock) {
+        if (android.os.Build.VERSION.SDK_INT >= 30) clock.refreshTime();
+        else clock.setTimeZone(java.util.TimeZone.getDefault().getID());
+    }
     private void draw(Context c,int width,int height,int theme,String name,Bundle result) throws Exception {
-        RemoteViews rv = ClockWidget.render(c,width,height,false,theme);
+        RemoteViews rv = ClockWidget.render(c,width,height,false,theme,0,false);
         View root = rv.apply(c,new FrameLayout(c));
         float d = c.getResources().getDisplayMetrics().density;
         int w = Math.round(d*width), h = Math.round(d*height);
-        for (int id : new int[]{R.id.time,R.id.seconds,R.id.date}) ((TextClock)root.findViewById(id)).refreshTime();
+        for (int id : new int[]{R.id.time,R.id.seconds,R.id.date}) refreshClock(root.findViewById(id));
         root.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));
         root.layout(0,0,w,h);
@@ -118,6 +197,9 @@ public final class RenderCheck extends Instrumentation {
             if (v.getLayout().getLineWidth(0)>v.getWidth()-v.getPaddingLeft()-v.getPaddingRight()+1
                     || v.getLayout().getEllipsisCount(0)>0) throw new Exception("Clipping in "+name+": "+v.getText());
         }
+        save(root,w,h,theme,name,c,result);
+    }
+    private static void save(View root,int w,int h,int theme,String name,Context c,Bundle result) throws Exception {
         Bitmap b = Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
         root.draw(new Canvas(b));
         if (theme == ClockWidget.CLEAR) {

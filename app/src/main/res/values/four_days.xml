@@ -1,0 +1,18 @@
+<resources>
+    <style name="CompactDigit" parent="WidgetType">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">0dp</item>
+        <item name="android:fontFamily">sans-serif-black</item>
+        <item name="android:fontFeatureSettings">tnum</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:gravity">center</item>
+    </style>
+    <style name="BigDigit" parent="CompactDigit">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:textScaleX">0.78</item>
+        <item name="android:scaleY">1.40</item>
+    </style>
+</resources>

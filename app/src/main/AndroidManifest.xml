@@ -29,6 +29,8 @@
         <receiver android:name=".ClockWidget" android:exported="false" android:label="@string/widget_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/clock_info" />
         </receiver>

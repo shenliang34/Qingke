@@ -37,9 +37,10 @@ final class Weather {
                 .putString("region",place.region).putBoolean("locationOffered",true);
         if (automatic) edit.putLong("located",System.currentTimeMillis());
         else edit.remove("located");
-        if (!place.coords.equals(p.getString("coords",null)) || automatic != automatic(p))
+        if (!place.coords.equals(p.getString("coords",null)) || automatic != automatic(p)
+                || !place.name.equals(city(p)))
             edit.remove("updated").remove("temp").remove("code").remove("day")
-                    .remove("miCity").remove("miCondition").remove("published");
+                    .remove("miCity").remove("miCondition").remove("published").remove(Forecast.KEY);
         edit.remove("pendingLocation");
         edit.apply();
         ClockWidget.updateAll(context);
@@ -57,7 +58,7 @@ final class Weather {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(7000);
         c.setReadTimeout(8000);
-        c.setRequestProperty("User-Agent", "Qingke/1.3 Android widget");
+        c.setRequestProperty("User-Agent", "Qingke/1.4 Android widget");
         try {
             if (c.getResponseCode() != 200) throw new IOException("HTTP " + c.getResponseCode());
             try (BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream(), "UTF-8"))) {
@@ -99,41 +100,42 @@ final class Weather {
         Context app = context.getApplicationContext();
         SharedPreferences p = prefs(app);
         String coords = p.getString("coords", "");
+        String selected = city(p);
         boolean follow = automatic(p);
+        boolean fourDays = ClockWidget.fourDays(p);
         if (coords.isEmpty()) { result.done(false); return; }
         IO.execute(() -> {
             try {
-                XiaomiWeather local = follow ? XiaomiWeather.read(app) : null;
+                XiaomiWeather local = follow ? XiaomiWeather.read(app,fourDays) : null;
+                SharedPreferences.Editor edit = p.edit();
+                Forecast forecast;
                 if (local != null) {
-                    MAIN.post(() -> {
-                        if (!automatic(p) || !coords.equals(p.getString("coords",""))) {
-                            result.done(false);
-                            return;
-                        }
-                        p.edit().putInt("temp",local.temp).putInt("code",local.code).putBoolean("day",local.day)
-                                .putString("miCity",local.city).putString("miCondition",local.condition)
-                                .putLong("published",Math.min(local.time,System.currentTimeMillis()))
-                                .putLong("updated",System.currentTimeMillis()).apply();
-                        ClockWidget.updateAll(app);
-                        result.done(true);
-                    });
-                    return;
+                    forecast = local.forecast;
+                    edit.putInt("temp",local.temp).putInt("code",local.code).putBoolean("day",local.day)
+                            .putString("miCity",local.city).putString("miCondition",local.condition)
+                            .putLong("published",Math.min(local.time,System.currentTimeMillis()));
+                } else {
+                    String[] parts = coords.split(",");
+                    String daily = fourDays ? "&forecast_days=4&daily=weather_code,temperature_2m_min,temperature_2m_max"
+                            : "&forecast_days=1";
+                    JSONObject response = get("https://api.open-meteo.com/v1/forecast?latitude=" + parts[0]
+                            + "&longitude=" + parts[1] + "&current=temperature_2m,weather_code,is_day"
+                            + daily + "&timezone=auto");
+                    JSONObject now = response.getJSONObject("current");
+                    forecast = fourDays ? Forecast.parse(response) : null;
+                    edit.remove("miCity").remove("miCondition").remove("published")
+                            .putInt("temp",(int)Math.round(now.getDouble("temperature_2m")))
+                            .putInt("code",now.getInt("weather_code")).putBoolean("day",now.getInt("is_day")==1);
                 }
-                String[] parts = coords.split(",");
-                JSONObject now = get("https://api.open-meteo.com/v1/forecast?latitude=" + parts[0]
-                        + "&longitude=" + parts[1] + "&current=temperature_2m,weather_code,is_day"
-                        + "&forecast_days=1&timezone=auto").getJSONObject("current");
-                int temp = (int)Math.round(now.getDouble("temperature_2m"));
-                int code = now.getInt("weather_code");
-                boolean day = now.getInt("is_day") == 1;
+                if (forecast == null) edit.remove(Forecast.KEY);
+                else edit.putString(Forecast.KEY,forecast.encode());
                 MAIN.post(() -> {
-                    if (follow != automatic(p) || !coords.equals(p.getString("coords", ""))) {
+                    if (follow != automatic(p) || !coords.equals(p.getString("coords", "")) || !selected.equals(city(p))
+                            || fourDays != ClockWidget.fourDays(p)) {
                         result.done(false);
                         return;
                     }
-                    p.edit().remove("miCity").remove("miCondition").remove("published")
-                        .putInt("temp",temp).putInt("code",code).putBoolean("day",day)
-                        .putLong("updated",System.currentTimeMillis()).apply();
+                    edit.putLong("updated",System.currentTimeMillis()).apply();
                     ClockWidget.updateAll(app);
                     result.done(true);
                 });

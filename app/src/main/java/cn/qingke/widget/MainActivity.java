@@ -29,6 +29,7 @@ public final class MainActivity extends Activity {
     private View swatch;
     private ScrollView scroll;
     private Integer draftColor;
+    private final Runnable colorPreview = this::showPreview;
     private Switch seconds;
     private boolean fetching;
     private PhoneLocation locating;
@@ -189,6 +190,25 @@ public final class MainActivity extends Activity {
         heading(body,"组件设置",16);
         LinearLayout settings = box(true); settings.setBackground(shape(SURFACE,22));
         add(body,settings,MATCH,WRAP,13,0,0);
+        LinearLayout mode = row(settings,R.drawable.ic_mode,"显示模式");
+        String[] modes = {"经典","四日天气"};
+        TextView modeName = label(modes[ClockWidget.fourDays(prefs) ? 1 : 0],14,MUTED,false);
+        add(mode,modeName,WRAP,WRAP,0,0,0);
+        add(mode,icon(R.drawable.ic_next,MUTED),17,17,0,6,0);
+        mode.setOnClickListener(v -> showDialogCard(new AlertDialog.Builder(this).setTitle("显示模式")
+                .setSingleChoiceItems(modes,ClockWidget.fourDays(prefs) ? 1 : 0,(dialog,index) -> {
+                    dialog.dismiss();
+                    boolean four = index == 1;
+                    if (four == ClockWidget.fourDays(prefs)) return;
+                    prefs.edit().putBoolean(ClockWidget.FOUR_DAYS,four).apply();
+                    modeName.setText(modes[index]);
+                    apply();
+                    if (prefs.contains("coords") && (fetching || Forecast.needed(prefs))) {
+                        fetching = false;
+                        refresh();
+                    }
+                }).setNegativeButton("取消",null).create()));
+        divider(settings);
         LinearLayout color = row(settings,R.drawable.ic_type,"文字颜色");
         swatch = new View(this);
         add(color,swatch,18,18,0,0,0);
@@ -274,7 +294,10 @@ public final class MainActivity extends Activity {
         ColorEditor editor = new ColorEditor(this, prefs.getInt(key,ClockWidget.MAIN[theme]),
                 color -> {
                     draftColor = color;
-                    if (color == 0) showPreview();
+                    if (ClockWidget.fourDays(prefs)) {
+                        preview.removeCallbacks(colorPreview);
+                        preview.postOnAnimation(colorPreview);
+                    } else if (color == 0) showPreview();
                     else for (int id : new int[]{R.id.time,R.id.seconds,R.id.date,R.id.temp,R.id.weather_text}) {
                         TextView text = preview.findViewById(id);
                         if (text != null) text.setTextColor(color);
@@ -287,7 +310,7 @@ public final class MainActivity extends Activity {
                     decorate();
                     ClockWidget.updateAll(this);
                 });
-        editor.setOnDismissListener(d -> { draftColor = null; showPreview(); });
+        editor.setOnDismissListener(d -> { preview.removeCallbacks(colorPreview); draftColor = null; showPreview(); });
         editor.show();
     }
     private void decorate() {
@@ -320,7 +343,7 @@ public final class MainActivity extends Activity {
     private void apply() { showPreview(); ClockWidget.updateAll(this); }
     private void instructions() {
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle("把晴刻放到桌面")
-                .setMessage("长按桌面空白处，打开「添加小部件」，找到「晴刻」并拖到桌面。小米手机可在「安卓小部件」列表中查找。请预留 4 × 2 格空间。\n\n点时间打开闹钟，点天气打开小米天气，点组件空白处打开晴刻。小米天气的城市由天气应用管理。\n\n选择「透明」可直接显示在壁纸上。各主题可单独设置文字颜色，所有晴刻组件共用设置。")
+                .setMessage("长按桌面空白处，打开「添加小部件」，找到「晴刻」并拖到桌面。小米手机可在「安卓小部件」列表中查找。请预留 4 × 2 格空间。\n\n点时间打开闹钟，点天气打开小米天气，点组件空白处打开晴刻。小米天气的城市由天气应用管理。\n\n在「显示模式」切换经典和四日天气。选择「透明」可直接显示在壁纸上。各主题可单独设置文字颜色，所有晴刻组件共用设置。")
                 .setPositiveButton("知道了",null).create();
         showDialogCard(dialog);
     }
@@ -358,7 +381,8 @@ public final class MainActivity extends Activity {
                 (Weather.automatic(prefs) && PhoneLocation.due(prefs))) && PhoneLocation.permission(this)
                 && PhoneLocation.enabled(this)) {
             locate();
-        } else if (prefs.contains("coords") && System.currentTimeMillis() - prefs.getLong("updated",0) > Weather.HOUR / 2) {
+        } else if (prefs.contains("coords") && (Forecast.needed(prefs)
+                || System.currentTimeMillis() - prefs.getLong("updated",0) > Weather.HOUR / 2)) {
             refresh();
         }
     }

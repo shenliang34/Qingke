@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background" android:layout_width="match_parent"
+    android:layout_height="match_parent" android:layoutDirection="ltr">
+    <ImageView android:id="@+id/art" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:scaleType="fitXY" android:importantForAccessibility="no"/>
+    <LinearLayout android:id="@+id/content" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_gravity="center" android:orientation="horizontal" android:baselineAligned="false">
+        <LinearLayout android:id="@+id/clock_area" android:layout_width="0dp" android:layout_weight="2"
+            android:layout_height="match_parent" android:orientation="vertical">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="68"
+                android:orientation="horizontal" android:baselineAligned="false">
+                <TextClock style="@style/BigDigit" android:id="@+id/time"
+                    android:format12Hour="HH" android:format24Hour="HH"/>
+                <TextClock style="@style/BigDigit" android:id="@+id/full_minutes"
+                    android:format12Hour="mm" android:format24Hour="mm" android:visibility="gone"/>
+                <LinearLayout android:id="@+id/minute_stack" android:layout_width="0dp" android:layout_weight="1"
+                    android:layout_height="match_parent" android:orientation="vertical">
+                    <TextClock style="@style/CompactDigit" android:id="@+id/minutes"
+                        android:format12Hour="mm" android:format24Hour="mm"
+                        android:layout_weight="48" android:textScaleX="1.12" android:scaleY="1.38"/>
+                    <TextClock style="@style/CompactDigit" android:id="@+id/seconds"
+                        android:format12Hour="ss" android:format24Hour="ss"
+                        android:layout_weight="20" android:textScaleX="2.32" android:scaleY="1.12"/>
+                </LinearLayout>
+            </LinearLayout>
+            <TextClock style="@style/CompactDigit" android:id="@+id/date" android:layout_weight="24"
+                android:format12Hour="yyyy MM dd" android:format24Hour="yyyy MM dd"
+                android:textScaleX="1.12" android:gravity="center"/>
+            <TextView style="@style/CompactDigit" android:id="@+id/lunar" android:layout_weight="16"
+                android:fontFamily="sans-serif-medium" android:gravity="start|center_vertical"/>
+        </LinearLayout>
+        <ImageView android:id="@+id/weather_area" android:layout_width="0dp" android:layout_weight="3"
+            android:layout_height="wrap_content" android:scaleType="fitXY" />
+    </LinearLayout>
+</FrameLayout>

@@ -8,12 +8,16 @@ Android 桌面时钟与天气小组件。默认申请 4 × 2 个桌面格，支�
 
 ## 布局与操作
 
-- 左侧显示 24 小时时间。秒数与时分基线对齐，字号约为时分的一半。日期和星期放在下一行。点按时间打开系统闹钟。
-- 右侧显示天气图标、摄氏温度、城市和天气状况。点按天气会打开小米天气。小米天气使用自己的城市设置。没有安装小米天气时，会尝试用浏览器查询当前城市的天气。点按组件空白处可以打开晴刻，更换城市、手动更新天气或切换秒数显示。所有实例共用设置。
+- 在「组件设置 → 显示模式」选择「经典」或「四日天气」。切换后立即更新预览和全部桌面组件，保留当前背景、文字颜色和秒数设置。新装和旧版升级默认使用经典模式。
+- **经典**将 24 小时时间与小号秒数放在同一行，下方显示日期和星期，右侧显示天气图标、摄氏温度、城市和天气状况。
+- **四日天气**将蓝色小时与橙色分钟并排，秒数在分钟下方。关闭「显示秒数」后分钟放大。下方显示公历、星期和农历。右侧长卡显示今天的实时天气，短卡下方显示未来三天的天气和最低／最高气温。选择「透明」背景并恢复主题默认文字颜色即可使用蓝橙配色。
+- 点按时间打开系统闹钟。点按天气会打开小米天气。小米天气使用自己的城市设置。没有安装小米天气时，会尝试用浏览器查询当前城市的天气。点按组件空白处可以打开晴刻，更换城市、手动更新天气或切换秒数显示。所有实例共用设置。
 - 选择[透明](design/transparent.png)后，时间和天气直接叠在壁纸上。预览通过系统窗口显示壁纸，不读取或保存壁纸文件。桌面中没有底图或棋盘格。
 - 在「组件设置」中选择「文字颜色」，可点选常用色、拖动色板，或输入六位十六进制色值（如 `#99D4FF`）。点击「完成」保存，「取消」放弃修改，「恢复默认」还原当前主题的配色。四个主题独立保存文字颜色。
 - 三套配色分别是[星夜](design/dusk.png)、[江南](design/mist.png)和[晨曦](design/dawn.png)。底部保留风景细节，顶部给数字留出干净背景。[原始插画](app/src/main/res/drawable-nodpi/)由内置图像生成工具生成，[提示词](design/prompts.md)保存在项目中。
-- 预览图来自手机上渲染的组件布局，图上的天气与时间代表生成时刻。桌面的最终圆角、间距和占用格数由启动器决定。
+- 经典模式的预览图来自手机上渲染的组件布局。下图使用 Robolectric 渲染四日天气示例，深色底用于展示透明主题，时间和天气为测试数据。桌面的最终圆角、间距和占用格数由启动器决定。
+
+![四日天气模式的透明主题](design/four-days.png)
 
 ## 使用
 
@@ -39,21 +43,15 @@ Android 桌面时钟与天气小组件。默认申请 4 × 2 个桌面格，支�
 - 自动模式优先读取[小米天气公开接口](https://zhuti.designer.xiaomi.com/docs/grammar/index.html)的整组有效数据。若系统不提供数据，使用手机定位并通过 Android Geocoder 确定所在区县或城市。系统无法解析时，在 35 公里范围内匹配附近城市，找不到则显示「当前位置」。离线城市中心点来自 [ZhuYifan 的城市坐标表](https://github.com/zhuyf8899/China_City_Geolocation_List)，[MIT 许可](app/src/main/res/raw/cities_license.txt)随应用打包。城市中心点只用于候选地名。
 - 定位坐标只保留到小数点后两位。天气来源在设置页标明。使用 [Open-Meteo](https://open-meteo.com/) 时，向[天气接口](https://open-meteo.com/en/docs)发送近似坐标或手选城市的坐标；手动搜索时向[城市搜索接口](https://open-meteo.com/en/docs/geocoding-api)发送搜索词。小米天气应用管理自己的地点和预报，数据来源和更新时间可能不同。
 - 切换到新地点时清除旧天气，定位失败则保留上一次地点。组件重新渲染时会将超过六小时的数据标为待刷新。
+- 四日模式下，小米天气未提供完整四天数据时，晴刻使用 Open-Meteo 获取同一地点的实况和预报。预报按天气城市的当地日期匹配，左侧时钟和农历按手机日期显示。缺少数据时显示短横线。跨日刷新不会唤醒休眠中的手机，系统省电策略可能延迟更新。
 
 ## 开发
 
-- 组件布局位于 `app/src/main/res/layout/widget.xml`。尺寸、配色和交互由 `ClockWidget.java` 控制。选择页由 `MainActivity.java` 实现。
+- 两种组件布局位于 `app/src/main/res/layout/`，由 `ClockWidget.java` 切换。四日模式使用 `FourDays.java` 绘制天气卡片，时钟由系统 TextClock 更新。选择页由 `MainActivity.java` 实现。
 - 可用 Android Studio 打开项目，或在本机项目目录用 PowerShell 执行 `.\build.ps1`。脚本优先使用环境变量中的 SDK 和 JDK，也支持传入 `-Sdk` 与 `-Jdk`。本机测试使用 Unity 附带的 Android SDK 36、Build Tools 34.0.0、JDK 11。生成的 Qingke.apk 使用本机 Android 调试证书签名，供开发测试使用。
 - 常规打包会读取已有的 `Qingke.apk`，在上一次构建号的基础上加一，以 `app/build.gradle` 的 `versionCode` 为下限。换电脑或清理产物后发布前，请提高这个下限，确保构建号大于已发布版本。覆盖更新需要沿用原签名，密钥不要提交到仓库。
 - 可选的 `.\build.ps1 -WithChecks` 会另行生成 `build/Qingke-check.apk`。在测试设备安装这个版本后，运行 `adb shell am instrument -w cn.qingke.widget/.RenderCheck`，会按不同尺寸检查时间与天气文字是否截断，并生成各主题的预览图。检查完成后使用常规版 APK 覆盖安装。
 
-### 发布开发测试版
+### 自动构建与版本发布
 
-先推送与安装包对应的源码，再在 GitHub Releases 创建正式发布。将同一次 `.\build.ps1` 生成的 `Qingke.apk` 和 `build/Qingke.json` 一起作为附件上传，文件名大小写保持一致，并将此发布标记为 Latest。不要上传签名密钥。草稿和预发布不会用于应用内更新。标签名称不参与版本比较，判断依据是 APK 内的 Android `versionCode`。
-
-在已配置 GitHub CLI 的仓库中，可用下列 PowerShell 命令发布。请先设置新的版本标签，并确认当前提交与安装包对应。
-
-```powershell
-$tag = Read-Host '版本标签'
-gh release create $tag .\Qingke.apk .\build\Qingke.json --target (git rev-parse HEAD) --latest --title "晴刻 $tag" --generate-notes
-```
+后续更新统一按[晴刻自动构建与应用内更新](docs/RELEASE.md)执行。文档包含版本号规则、真机检查、签名和哈希校验、GitHub 发布命令及分段下载验收。发布时将同一次构建生成的 `Qingke.apk` 与 `build/Qingke.json` 一起上传至 Latest 正式版，手机端点击「检查更新」完成升级。

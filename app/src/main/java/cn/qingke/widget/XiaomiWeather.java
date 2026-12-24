@@ -3,6 +3,8 @@ package cn.qingke.widget;
 import android.content.Context;
 import android.database.Cursor;
 import android.net.Uri;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Calendar;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -11,13 +13,17 @@ import java.util.regex.Pattern;
 final class XiaomiWeather {
     private static final Uri URI = Uri.parse("content://weather/actualWeatherData/1");
     private static final String[] COLUMNS = {"city_name","description","temperature","publish_time","temperature_unit"};
+    private static final String[] DAILY = {"city_name","description","temperature","publish_time","temperature_unit",
+            "tmphighs","tmplows","weathernamesfrom"};
     private static final Pattern NUMBER = Pattern.compile("[-+]?\\d+(?:\\.\\d+)?");
     final String city, condition;
     final int temp, code;
     final boolean day;
     final long time;
+    final Forecast forecast;
 
-    private XiaomiWeather(String city,String condition,int temp,long time) {
+    private XiaomiWeather(String city,String condition,int temp,long time,Forecast forecast) {
+        this.forecast=forecast;
         this.city=city; this.condition=condition; this.temp=temp; this.time=time;
         code = codeFor(condition);
         int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
@@ -36,22 +42,44 @@ final class XiaomiWeather {
         int idx = cur.getColumnIndex(name);
         return idx < 0 || cur.isNull(idx) ? "" : cur.getString(idx).trim();
     }
-    static XiaomiWeather read(Context c) {
+    private static int degrees(String value, String unit) {
+        String text = value.replace('−','-');
+        Matcher m = NUMBER.matcher(text);
+        if (!m.find()) throw new IllegalArgumentException("No temperature");
+        double temp = Double.parseDouble(m.group());
+        if (text.contains("℉") || text.contains("°F") ||
+                (!text.contains("℃") && !text.contains("°C") && ("0".equals(unit) || "2".equals(unit))))
+            temp = (temp-32)*5/9;
+        if (temp < -100 || temp > 70) throw new IllegalArgumentException("Temperature out of range");
+        return (int)Math.round(temp);
+    }
+    static Forecast daily(Cursor cur, String city, String unit, LocalDate today) {
+        Forecast forecast = new Forecast(ZoneId.systemDefault(), today);
+        for (int i=0; i<4; i++) {
+            if (i > 0 && !cur.moveToNext()) return null;
+            String location = field(cur,"city_name");
+            String name = field(cur,"weathernamesfrom");
+            if ((!location.isEmpty() && !city.equals(location)) || name.isEmpty() || "--".equals(name)) return null;
+            forecast.set(i,new Forecast.Day(codeFor(name),degrees(field(cur,"tmplows"),unit),
+                    degrees(field(cur,"tmphighs"),unit)));
+        }
+        return forecast;
+    }
+    static XiaomiWeather read(Context c, boolean fourDays) {
         if (!PhoneLocation.permission(c)) return null;
-        try (Cursor cur = c.getContentResolver().query(URI,COLUMNS,null,null,null)) {
+        try (Cursor cur = c.getContentResolver().query(URI,fourDays ? DAILY : COLUMNS,null,null,null)) {
             if (cur == null || !cur.moveToFirst()) return null;
             String city = field(cur,"city_name"), cond = field(cur,"description");
-            String temp = field(cur,"temperature").replace('−','-');
-            Matcher m = NUMBER.matcher(temp);
-            if (city.isEmpty() || cond.isEmpty() || !m.find() || "--".equals(city) || "--".equals(cond)) return null;
-            double degrees = Double.parseDouble(m.group());
-            if (temp.contains("℉") || temp.contains("°F") || (!temp.contains("℃") && "2".equals(field(cur,"temperature_unit"))))
-                degrees = (degrees-32)*5/9;
+            if (city.isEmpty() || cond.isEmpty() || "--".equals(city) || "--".equals(cond)) return null;
+            String unit = field(cur,"temperature_unit");
+            int temp = degrees(field(cur,"temperature"),unit);
             long publish = Long.parseLong(field(cur,"publish_time"));
             if (publish < 100_000_000_000L) publish *= 1000;
             long age = System.currentTimeMillis()-publish;
-            if (degrees < -100 || degrees > 70 || age < -300000L || age > 3*Weather.HOUR) return null;
-            return new XiaomiWeather(city,cond,(int)Math.round(degrees),publish);
+            if (age < -300000L || age > 3*Weather.HOUR) return null;
+            Forecast f = fourDays ? daily(cur,city,unit,LocalDate.now()) : null;
+            if (fourDays && f == null) return null;
+            return new XiaomiWeather(city,cond,temp,publish,f);
         } catch (RuntimeException ignored) { return null; }
     }
 }

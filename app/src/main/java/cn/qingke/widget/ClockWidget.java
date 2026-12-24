@@ -1,6 +1,7 @@
 package cn.qingke.widget;
 
 import android.app.PendingIntent;
+import android.app.AlarmManager;
 import android.appwidget.*;
 import android.content.*;
 import android.graphics.*;
@@ -11,8 +12,13 @@ import android.provider.AlarmClock;
 import android.util.TypedValue;
 import android.view.View;
 import android.widget.RemoteViews;
+import java.time.LocalDate;
+import java.time.ZoneId;
 
 public final class ClockWidget extends AppWidgetProvider {
+    static final String FOUR_DAYS = "fourDays";
+    private static final String ROLLOVER = "cn.qingke.widget.ROLLOVER";
+    static boolean fourDays(SharedPreferences p) { return p.getBoolean(FOUR_DAYS,false); }
     static final int CLEAR = 3;
     static final int[] ART = {R.drawable.dusk, R.drawable.mist, R.drawable.dawn, 0};
     static final String[] NAMES = {"星夜", "江南", "晨曦", "透明"};
@@ -58,10 +64,19 @@ public final class ClockWidget extends AppWidgetProvider {
     }
     // Custom colors are always opaque. Zero keeps the theme's original palette.
     static RemoteViews render(Context c, int width, int height, boolean preview, int theme, int custom) {
+        return render(c,width,height,preview,theme,custom,fourDays(Weather.prefs(c)));
+    }
+    static RemoteViews render(Context c, int width, int height, boolean preview, int theme, int custom, boolean four) {
         SharedPreferences p = Weather.prefs(c);
-        RemoteViews rv = new RemoteViews(c.getPackageName(), R.layout.widget);
+        RemoteViews rv = new RemoteViews(c.getPackageName(), four ? R.layout.widget_four_days : R.layout.widget);
         if (theme == CLEAR) rv.setImageViewResource(R.id.art, 0);
         else rv.setImageViewBitmap(R.id.art, roundedArt(c, theme));
+        if (four) FourDays.render(c,rv,width,height,theme,custom,p);
+        else classic(c,rv,width,height,theme,custom,p);
+        if (!preview) clicks(c,rv,p);
+        return rv;
+    }
+    private static void classic(Context c, RemoteViews rv, int width, int height, int theme, int custom, SharedPreferences p) {
         rv.setViewVisibility(R.id.seconds, p.getBoolean("seconds",true) ? View.VISIBLE : View.GONE);
         int main = custom != 0 ? custom : MAIN[theme];
         int sub = custom != 0 ? custom : SUB[theme];
@@ -109,18 +124,17 @@ public final class ClockWidget extends AppWidgetProvider {
             size(rv, R.id.seconds, Math.min(22, 28 * scale));
             size(rv, R.id.temp, Math.min(29, 32 * scale));
         }
-        if (!preview) {
-            Intent settings = new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
-            Intent alarms = new Intent(AlarmClock.ACTION_SHOW_ALARMS);
-            if (alarms.resolveActivity(c.getPackageManager()) == null) alarms = settings;
-            int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
-            PendingIntent open = PendingIntent.getActivity(c, 0, settings, flags);
-            rv.setOnClickPendingIntent(android.R.id.background, open);
-            Intent launch = Weather.automatic(p) ? new Intent(c, OpenWeatherActivity.class) : weatherIntent(c);
-            rv.setOnClickPendingIntent(R.id.weather_area, PendingIntent.getActivity(c, 2, launch, flags));
-            rv.setOnClickPendingIntent(R.id.clock_area, PendingIntent.getActivity(c, 1, alarms, flags));
-        }
-        return rv;
+    }
+    private static void clicks(Context c, RemoteViews rv, SharedPreferences p) {
+        Intent settings = new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        Intent alarms = new Intent(AlarmClock.ACTION_SHOW_ALARMS);
+        if (alarms.resolveActivity(c.getPackageManager()) == null) alarms = settings;
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
+        PendingIntent open = PendingIntent.getActivity(c, 0, settings, flags);
+        rv.setOnClickPendingIntent(android.R.id.background, open);
+        Intent launch = Weather.automatic(p) ? new Intent(c, OpenWeatherActivity.class) : weatherIntent(c);
+        rv.setOnClickPendingIntent(R.id.weather_area, PendingIntent.getActivity(c, 2, launch, flags));
+        rv.setOnClickPendingIntent(R.id.clock_area, PendingIntent.getActivity(c, 1, alarms, flags));
     }
 
     static Intent weatherIntent(Context context) {
@@ -143,16 +157,44 @@ public final class ClockWidget extends AppWidgetProvider {
     }
     static void updateAll(Context c) {
         AppWidgetManager manager = AppWidgetManager.getInstance(c);
-        for (int id : manager.getAppWidgetIds(provider(c))) update(c, manager, id, manager.getAppWidgetOptions(id));
+        int[] ids = manager.getAppWidgetIds(provider(c));
+        for (int id : ids) update(c, manager, id, manager.getAppWidgetOptions(id));
+        schedule(c,ids.length > 0);
+    }
+    private static long midnight(ZoneId zone) {
+        return LocalDate.now(zone).plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli();
+    }
+    // Inexact and non-waking. The regular launcher update is a fallback after sleep/reboot.
+    private static void schedule(Context c, boolean active) {
+        SharedPreferences p = Weather.prefs(c);
+        AlarmManager alarms = c.getSystemService(AlarmManager.class);
+        PendingIntent intent = PendingIntent.getBroadcast(c,0,new Intent(c,ClockWidget.class).setAction(ROLLOVER),
+                PendingIntent.FLAG_IMMUTABLE);
+        if (!active || !fourDays(p)) { alarms.cancel(intent); return; }
+        Forecast f = Forecast.read(p);
+        long time = midnight(ZoneId.systemDefault());
+        if (f != null) time = Math.min(time,midnight(f.zone));
+        alarms.set(AlarmManager.RTC,time,intent);
+    }
+    @Override public void onReceive(Context c, Intent intent) {
+        String action = intent.getAction();
+        if (ROLLOVER.equals(action) || Intent.ACTION_TIMEZONE_CHANGED.equals(action)
+                || Intent.ACTION_TIME_CHANGED.equals(action)) {
+            AppWidgetManager manager = AppWidgetManager.getInstance(c);
+            int[] ids = manager.getAppWidgetIds(provider(c));
+            if (ids.length > 0 && fourDays(Weather.prefs(c))) onUpdate(c,manager,ids);
+        } else super.onReceive(c,intent);
     }
     @Override public void onUpdate(Context c, AppWidgetManager manager, int[] ids) {
         for (int id : ids) update(c, manager, id, manager.getAppWidgetOptions(id));
-        if (Weather.prefs(c).contains("coords")
-                && System.currentTimeMillis() - Weather.prefs(c).getLong("updated",0) > 45 * 60_000L)
+        schedule(c,ids.length > 0);
+        SharedPreferences p = Weather.prefs(c);
+        if (p.contains("coords") && (Forecast.needed(p)
+                || System.currentTimeMillis() - p.getLong("updated",0) > 45 * 60_000L))
             WeatherJob.request(c);
     }
     @Override public void onAppWidgetOptionsChanged(Context c, AppWidgetManager manager, int id, Bundle options) {
         update(c, manager, id, options);
     }
-    @Override public void onDisabled(Context c) { WeatherJob.cancel(c); }
+    @Override public void onDisabled(Context c) { schedule(c,false); WeatherJob.cancel(c); }
 }
