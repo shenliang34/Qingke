@@ -10,7 +10,7 @@ import android.widget.RemoteViews;
 import java.time.LocalDate;
 import java.time.ZoneId;
 
-/** The launcher ticks the three clocks. Only the weather strip is drawn at refresh time. */
+/** The launcher ticks the time and Gregorian date. Lunar and weather labels refresh together. */
 final class FourDays {
     private static final int WIDTH = 192, HEIGHT = 108;
     private static final String[] MONTHS = {"正","二","三","四","五","六","七","八","九","十","冬","腊"};
@@ -77,8 +77,7 @@ final class FourDays {
         rv.setTextColor(R.id.minutes,minute);
         rv.setTextColor(R.id.seconds,muted);
         rv.setTextColor(R.id.date,custom == 0 && dark ? 0xFFE2F5FF : text);
-        rv.setTextColor(R.id.lunar,muted);
-        rv.setTextViewText(R.id.lunar,lunar(today));
+        bindLunar(rv,lunar(today),muted,pixels);
 
         Bitmap strip = Bitmap.createBitmap(context.getResources().getDisplayMetrics(),
                 Math.max(1,Math.round(WIDTH*pixels)), Math.max(1,Math.round(HEIGHT*pixels)),Bitmap.Config.ARGB_8888);
@@ -107,6 +106,25 @@ final class FourDays {
         }
         rv.setImageViewBitmap(R.id.weather_area,strip);
         rv.setContentDescription(R.id.weather_area,description.toString());
+    }
+    // Fit the complete line, including leap months, before the launcher substitutes its own font.
+    private void bindLunar(RemoteViews rv,String value,int color,float pixels) {
+        Bitmap line = Bitmap.createBitmap(context.getResources().getDisplayMetrics(),
+                Math.max(1,Math.round(124*pixels)),Math.max(1,Math.round(16*pixels)),Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(line);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
+        p.setColor(color);
+        p.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        p.setTextSize(12.5f*pixels);
+        p.setLetterSpacing(.06f);
+        float inset = 1.5f*pixels;
+        p.setTextScaleX((line.getWidth()-2*inset)/p.measureText(value));
+        Rect bounds = new Rect();
+        p.getTextBounds(value,0,value.length(),bounds);
+        if (dark) p.setShadowLayer(pixels,0,.5f*pixels,0x66000000);
+        canvas.drawText(value,inset,(line.getHeight()-bounds.top-bounds.bottom)/2f,p);
+        rv.setImageViewBitmap(R.id.lunar,line);
+        rv.setContentDescription(R.id.lunar,value);
     }
     private void panel(Canvas canvas,float x,float y,float w,float h,boolean current) {
         paint.setColor(current && dark ? 0x40FFFFFF : card);

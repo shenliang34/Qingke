@@ -27,7 +27,7 @@ public final class MainActivity extends Activity {
     private TextView city, updated, colorText, source;
     private boolean retryLocation;
     private View swatch;
-    private ScrollView scroll;
+    private LinearLayout home;
     private Integer draftColor;
     private final Runnable colorPreview = this::showPreview;
     private Switch seconds;
@@ -69,22 +69,23 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(w > 0 ? dp(w) : w,h > 0 ? dp(h) : h,weight);
         lp.topMargin = dp(top); lp.setMarginStart(dp(start)); parent.addView(child,lp);
     }
-    private void heading(LinearLayout body, String title, int space) {
-        add(body,label(title,17,INK,true),WRAP,25,space,2,0);
-    }
     private LinearLayout row(LinearLayout parent, int res, String title) {
         LinearLayout v = box(false);
-        v.setPadding(dp(18),0,dp(18),0);
+        v.setPadding(dp(13),0,dp(13),0);
         v.setBackground(ripple(0,18));
         add(v,icon(res,ACCENT),21,21,0,0,0);
-        add(v,label(title,15,INK,false),0,WRAP,0,13,1);
-        add(parent,v,MATCH,55,0,0,0);
+        TextView name = label(title,15,INK,false);
+        name.setMaxLines(1);
+        name.setAutoSizeTextTypeUniformWithConfiguration(dp(10),Math.max(dp(15),Math.round(name.getTextSize())),
+                1,android.util.TypedValue.COMPLEX_UNIT_PX);
+        add(v,name,0,MATCH,0,9,1);
+        add(parent,v,MATCH,0,0,0,1);
         return v;
     }
     private void divider(LinearLayout parent) {
         View d = new View(this); d.setBackgroundColor(0x16FFFFFF);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(MATCH,1);
-        lp.setMargins(dp(52),0,dp(18),0); parent.addView(d,lp);
+        lp.setMargins(dp(43),0,dp(13),0); parent.addView(d,lp);
     }
 
     @Override public void onCreate(Bundle state) {
@@ -93,12 +94,46 @@ public final class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
         else getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE |
                 View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
-        // Leave only the preview window open to the system wallpaper, without reading it.
-        scroll = new ScrollView(this) {
+        LinearLayout appearance = box(true), controls = box(true);
+        LinearLayout bar = box(false), themes = box(false);
+        TextView backgrounds = label("背景风格",17,INK,true);
+        TextView options = label("组件设置",17,INK,true);
+        home = new LinearLayout(this) {
             private final Drawable background = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                     new int[]{0xFF1B2338, 0xFF111520, 0xFF10131B, 0xFF10131B});
             private final Rect rect = new Rect();
             private final Path mask = new Path();
+            @Override protected void onMeasure(int widthSpec,int heightSpec) {
+                int w = MeasureSpec.getSize(widthSpec)-getPaddingLeft()-getPaddingRight();
+                int h = MeasureSpec.getSize(heightSpec)-getPaddingTop()-getPaddingBottom();
+                boolean split = w >= dp(480) && (w > h || w >= dp(760));
+                boolean compact = h < dp(split ? 380 : 680);
+                setOrientation(split ? HORIZONTAL : VERTICAL);
+                // Reserve the footer first. The six settings share the remaining space.
+                LinearLayout.LayoutParams left = (LinearLayout.LayoutParams)appearance.getLayoutParams();
+                LinearLayout.LayoutParams right = (LinearLayout.LayoutParams)controls.getLayoutParams();
+                left.width = split ? w/2 : MATCH;
+                left.height = split ? MATCH : WRAP;
+                right.width = split ? 0 : MATCH;
+                right.height = split ? MATCH : 0;
+                int gutter = dp(split || w < dp(360) ? 12 : 18);
+                int column = (split ? w/2 : w)-2*gutter;
+                appearance.setPadding(gutter,dp(6),gutter,0);
+                controls.setPadding(gutter,dp(6),gutter,dp(8));
+                backgrounds.setVisibility(compact ? GONE : VISIBLE);
+                options.setVisibility(compact ? GONE : VISIBLE);
+                int available = split ? h : Math.round(h*.44f);
+                int thumbs = Math.max(dp(52),Math.min(dp(88),Math.round(available*.23f)));
+                themes.getLayoutParams().height = thumbs;
+                int room = available - thumbs - dp(compact ? 62 : 92);
+                preview.getLayoutParams().height = Math.max(1,Math.min(room, Math.min(dp(224),Math.round(column*.465f))));
+                checkUpdate.getLayoutParams().height = dp(compact ? 42 : 50);
+                source.getLayoutParams().height = dp(compact ? 25 : 32);
+                int cityWidth = Math.max(dp(48),Math.min(dp(150),column-dp(150)));
+                if (city.getMaxWidth()!=cityWidth) city.setMaxWidth(cityWidth);
+                super.onMeasure(widthSpec,heightSpec);
+            }
+            // Leave only the preview window open to the system wallpaper, without reading it.
             @Override protected void dispatchDraw(Canvas canvas) {
                 int state = canvas.save();
                 if (themeIndex() == ClockWidget.CLEAR && preview.getWidth() > 0) {
@@ -108,27 +143,21 @@ public final class MainActivity extends Activity {
                     mask.addRoundRect(rect.left,rect.top,rect.right,rect.bottom,dp(26),dp(26),Path.Direction.CW);
                     canvas.clipOutPath(mask);
                 }
-                background.setBounds(0,getScrollY(),getWidth(),getScrollY()+getHeight());
+                background.setBounds(0,0,getWidth(),getHeight());
                 background.draw(canvas);
                 canvas.restoreToCount(state);
                 super.dispatchDraw(canvas);
             }
         };
-        scroll.setFillViewport(true);
-        scroll.setVerticalScrollBarEnabled(false);
-        scroll.setClipToPadding(false);
-        scroll.setOnApplyWindowInsetsListener((v,insets) -> {
+        home.setOnApplyWindowInsetsListener((v,insets) -> {
             v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
                     insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
             return insets;
         });
-        LinearLayout body = box(true);
-        body.setPadding(dp(22),dp(12),dp(22),dp(14));
-        scroll.addView(body,new ScrollView.LayoutParams(MATCH,WRAP));
-        setContentView(scroll);
-
-        LinearLayout bar = box(false);
-        add(body,bar,MATCH,46,0,0,0);
+        appearance.setGravity(Gravity.CENTER_VERTICAL);
+        add(home,appearance,MATCH,WRAP,0,0,0);
+        add(home,controls,MATCH,0,0,0,1);
+        add(appearance,bar,MATCH,44,0,0,0);
         add(bar,label("晴刻",29,INK,true),WRAP,WRAP,0,1,0);
         TextView badge = label("4 × 2",12,0xFFCFDAF7,true);
         badge.setBackground(shape(0x1FFFFFFF,9)); badge.setGravity(Gravity.CENTER);
@@ -141,18 +170,17 @@ public final class MainActivity extends Activity {
         add(bar,help,42,42,0,0,0);
 
         preview = new FrameLayout(this);
-        add(body,preview,MATCH,160,12,0,0);
+        add(appearance,preview,MATCH,0,6,0,0);
         preview.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> {
-            int width = Math.round((r-l) / getResources().getDisplayMetrics().density);
-            if (width < 1 || cardWidth == width) return;
+            float density = getResources().getDisplayMetrics().density;
+            int width = Math.round((r-l)/density), height = Math.round((b-t)/density);
+            if (width < 1 || height < 1 || (cardWidth == width && cardHeight == height)) return;
             cardWidth = width;
-            cardHeight = Math.round(Math.min(224, width * 0.465f));
-            preview.getLayoutParams().height = dp(cardHeight);
-            preview.post(() -> { preview.requestLayout(); showPreview(); });
+            cardHeight = height;
+            preview.post(this::showPreview);
         });
-        heading(body,"背景风格",18);
-        LinearLayout themes = box(false);
-        add(body,themes,MATCH,WRAP,13,0,0);
+        add(appearance,backgrounds,WRAP,26,4,2,0);
+        add(appearance,themes,MATCH,0,6,0,0);
         for(int i = 0; i < frames.length; i++) {
             final int index = i;
             LinearLayout item = box(true); item.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -160,10 +188,10 @@ public final class MainActivity extends Activity {
                 prefs.edit().putInt("theme", index).apply();
                 decorate(); apply();
             });
-            add(themes,item,0,WRAP,0,i == 0 ? 0 : 6,1);
+            add(themes,item,0,MATCH,0,i == 0 ? 0 : 6,1);
             FrameLayout border = frames[i] = new FrameLayout(this);
             border.setPadding(dp(4),dp(4),dp(4),dp(4));
-            add(item,border,MATCH,60,0,0,0);
+            add(item,border,MATCH,0,0,0,1);
             ImageView thumb = icon(ClockWidget.ART[i],0);
             thumb.setScaleType(ImageView.ScaleType.FIT_XY);
             if (i == ClockWidget.CLEAR) {
@@ -185,11 +213,11 @@ public final class MainActivity extends Activity {
             FrameLayout.LayoutParams tick = new FrameLayout.LayoutParams(dp(19),dp(19),Gravity.END|Gravity.TOP);
             tick.topMargin = dp(6); tick.rightMargin = dp(6); border.addView(check,tick);
             captions[i] = label(ClockWidget.NAMES[i],14,MUTED,false);
-            add(item,captions[i],WRAP,21,6,0,0);
+            add(item,captions[i],WRAP,20,2,0,0);
         }
-        heading(body,"组件设置",16);
+        add(controls,options,WRAP,26,0,2,0);
         LinearLayout settings = box(true); settings.setBackground(shape(SURFACE,22));
-        add(body,settings,MATCH,WRAP,13,0,0);
+        add(controls,settings,MATCH,0,4,0,1);
         LinearLayout mode = row(settings,R.drawable.ic_mode,"显示模式");
         String[] modes = {"经典","四日天气"};
         TextView modeName = label(modes[ClockWidget.fourDays(prefs) ? 1 : 0],14,MUTED,false);
@@ -220,7 +248,7 @@ public final class MainActivity extends Activity {
         divider(settings);
         LinearLayout place = row(settings,R.drawable.ic_location,"天气城市");
         city = label(Weather.city(prefs),14,MUTED,false);
-        city.setMaxWidth(dp(150)); city.setSingleLine(); city.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        city.setMaxLines(1); city.setEllipsize(android.text.TextUtils.TruncateAt.END);
         add(place,city,WRAP,WRAP,0,0,0);
         add(place,icon(R.drawable.ic_next,MUTED),17,17,0,6,0);
         place.setOnClickListener(v -> locationOptions());
@@ -259,8 +287,7 @@ public final class MainActivity extends Activity {
                     new Intent(Intent.ACTION_VIEW, Uri.parse("https://open-meteo.com/"))); }
             catch (ActivityNotFoundException ignored) { instructions(); }
         });
-        add(body,source,WRAP,36,2,4,0);
-        add(body,new Space(this),MATCH,6,0,0,1);
+        add(controls,source,WRAP,0,0,4,0);
         LinearLayout check = box(false);
         checkUpdate = check;
         check.setGravity(Gravity.CENTER);
@@ -274,8 +301,9 @@ public final class MainActivity extends Activity {
         add(check,checkIcon,21,21,0,0,0);
         add(check,spinner,21,21,0,0,0);
         add(check,checkLabel,WRAP,WRAP,0,8,0);
-        add(body,check,MATCH,56,0,0,0);
+        add(controls,check,MATCH,0,0,0,0);
         setUpdateProgress(null);
+        setContentView(home);
     }
 
     void setUpdateProgress(String message) {
@@ -320,7 +348,7 @@ public final class MainActivity extends Activity {
         dot.setStroke(dp(1),0x55FFFFFF);
         swatch.setBackground(dot);
         colorText.setText(color == 0 ? "主题默认" : ColorEditor.hex(color));
-        scroll.invalidate();
+        home.invalidate();
         for (int i=0; i<frames.length; i++) {
             boolean chosen = i == theme;
             GradientDrawable d = shape(0,17);

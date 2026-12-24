@@ -10,24 +10,33 @@
             android:layout_height="match_parent" android:orientation="vertical">
             <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="68"
                 android:orientation="horizontal" android:baselineAligned="false">
-                <TextClock style="@style/BigDigit" android:id="@+id/time"
-                    android:layout_marginEnd="2dp" android:gravity="end|center_vertical"
+                <TextClock style="@style/ClockPair" android:id="@+id/time"
+                    android:layout_marginEnd="2dp"
                     android:format12Hour="HH" android:format24Hour="HH"/>
-                <TextClock style="@style/BigDigit" android:id="@+id/full_minutes"
+                <TextClock style="@style/ClockPair" android:id="@+id/full_minutes"
+                    android:scaleY="1.17"
                     android:format12Hour="mm" android:format24Hour="mm" android:visibility="gone"/>
                 <LinearLayout android:id="@+id/minute_stack" android:layout_width="0dp" android:layout_weight="1"
                     android:layout_height="match_parent" android:orientation="vertical">
-                    <TextClock style="@style/StackedDigit" android:id="@+id/minutes"
-                        android:format12Hour="mm" android:format24Hour="mm"/>
-                    <TextClock style="@style/StackedDigit" android:id="@+id/seconds"
-                        android:format12Hour="ss" android:format24Hour="ss"/>
+                    <!-- Measure each clock at a fraction of its row, then expand the whole
+                         view to the row width. Launcher fonts can override textScaleX. -->
+                    <LinearLayout style="@style/DigitRow" android:layout_weight="42" android:weightSum="1.60">
+                        <TextClock style="@style/ClockPair" android:id="@+id/minutes" android:scaleX="1.60"
+                            android:format12Hour="mm" android:format24Hour="mm"/>
+                    </LinearLayout>
+                    <LinearLayout style="@style/DigitRow" android:layout_weight="26" android:weightSum="2.55">
+                        <TextClock style="@style/ClockPair" android:id="@+id/seconds" android:scaleX="2.55"
+                            android:format12Hour="ss" android:format24Hour="ss"/>
+                    </LinearLayout>
                 </LinearLayout>
             </LinearLayout>
-            <TextClock style="@style/CompactDigit" android:id="@+id/date" android:layout_weight="24"
-                android:format12Hour="yyyy MM dd" android:format24Hour="yyyy MM dd"
-                android:textScaleX="1.13"/>
-            <TextView style="@style/CompactDigit" android:id="@+id/lunar" android:layout_weight="16"
-                android:fontFamily="sans-serif-medium" android:letterSpacing="0.135" android:textScaleX="1.11"/>
+            <LinearLayout style="@style/DigitRow" android:layout_weight="24" android:weightSum="1.28">
+                <TextClock style="@style/CompactDigit" android:id="@+id/date"
+                    android:scaleX="1.28" android:scaleY="1.13"
+                    android:format12Hour="yyyy MM dd" android:format24Hour="yyyy MM dd"/>
+            </LinearLayout>
+            <ImageView android:id="@+id/lunar" android:layout_width="match_parent" android:layout_height="0dp"
+                android:layout_weight="16" android:scaleType="fitXY"/>
         </LinearLayout>
         <ImageView android:id="@+id/weather_area" android:layout_width="0dp" android:layout_weight="3"
             android:layout_height="wrap_content" android:scaleType="fitXY" />

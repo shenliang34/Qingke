@@ -145,7 +145,7 @@ public final class RenderCheck extends Instrumentation {
     private static void drawFour(Context c,int width,int height,int theme,boolean seconds,int color,
                                  Forecast data,String name,Bundle result,boolean wide) throws Exception {
         RemoteViews rv = ClockWidget.render(c,width,height,false,theme,color,true);
-        LocalDate date = LocalDate.of(2026,12,24);
+        LocalDate date = wide ? LocalDate.of(2025,7,25) : LocalDate.of(2026,12,24);
         new FourDays(c,theme,color).bind(rv,width,height,seconds,date,date,
                 data == null ? "未定位  待更新" : "宝山区  阴",data == null ? -1 : 3,true,data == null ? "–℃":"8℃",data);
         View root = rv.apply(c,new FrameLayout(c));
@@ -155,8 +155,8 @@ public final class RenderCheck extends Instrumentation {
         if ((root.findViewById(R.id.minute_stack).getVisibility()==View.VISIBLE) != seconds ||
                 (root.findViewById(R.id.full_minutes).getVisibility()==View.VISIBLE) == seconds)
             throw new Exception("Seconds switch");
-        int[] ids = {R.id.time,R.id.minutes,R.id.seconds,R.id.full_minutes,R.id.date,R.id.lunar};
-        String[] values = {"23","11","44","11","2026 12 24"};
+        int[] ids = {R.id.time,R.id.minutes,R.id.seconds,R.id.full_minutes,R.id.date};
+        String[] values = {"23","40","03","40",wide ? "2025 07 25" : "2026 12 24"};
         if (wide) {
             // Some launchers override the condensed face and allocate less than the reported width.
             width = Math.round(width * .91f);
@@ -164,7 +164,6 @@ public final class RenderCheck extends Instrumentation {
                 TextView v = root.findViewById(id);
                 v.setTextScaleX(Math.max(1f, v.getTextScaleX()) * 1.2f);
             }
-            ((TextView)root.findViewById(R.id.lunar)).setText(FourDays.lunar(LocalDate.of(2025,7,25)));
         }
         for (int i=0;i<values.length;i++) {
             TextClock clock = root.findViewById(ids[i]);
@@ -189,23 +188,48 @@ public final class RenderCheck extends Instrumentation {
                 throw new Exception("Clipping or color in "+name+": "+v.getText());
             float left = v.getLayout().getLineLeft(0)-v.getScrollX();
             float right = v.getWidth()-v.getLayout().getLineRight(0)+v.getScrollX();
-            float offset = id==R.id.date || id==R.id.lunar ? (left-right)/2 : id==R.id.time ? right : left;
-            if (Math.abs(offset)>1)
+            if (Math.abs(left-right)>2)
                 throw new Exception("Misaligned in "+name+": "+v.getText());
         }
         View row = (View)root.findViewById(R.id.time).getParent();
-        for (int id:new int[]{R.id.date,R.id.lunar}) {
-            View line = root.findViewById(id);
+        ImageView lunar = root.findViewById(R.id.lunar);
+        if (!FourDays.lunar(date).contentEquals(lunar.getContentDescription()) || lunar.getDrawable()==null)
+            throw new Exception("Missing lunar line in "+name);
+        View calendar = (View)root.findViewById(R.id.date).getParent();
+        for (View line:new View[]{calendar,lunar}) {
             if (line.getLeft()!=row.getLeft() || line.getRight()!=row.getRight())
                 throw new Exception("Unequal date and time columns in "+name);
         }
+        TextView hour = root.findViewById(R.id.time);
+        TextView min = root.findViewById(seconds ? R.id.minutes : R.id.full_minutes);
+        if (hour.getTextSize()*hour.getScaleY() <= min.getTextSize()*min.getScaleY())
+            throw new Exception("Hour must be larger than minutes in "+name);
         if (seconds) {
-            TextView min = root.findViewById(R.id.minutes), sec = root.findViewById(R.id.seconds);
-            if (min.getLeft()!=sec.getLeft() || min.getRight()!=sec.getRight()
-                    || Math.abs(min.getHeight()-sec.getHeight())>1 || min.getBottom()!=sec.getTop()
-                    || min.getTextScaleX()!=sec.getTextScaleX() || min.getScaleY()!=sec.getScaleY()
-                    || Math.abs(min.getTextSize()-sec.getTextSize())>2)
-                throw new Exception("Minute and second digits differ in "+name);
+            TextView sec = root.findViewById(R.id.seconds);
+            if (min.getTextSize()*min.getScaleY() <= sec.getTextSize()*sec.getScaleY())
+                throw new Exception("Wrong clock size order in "+name);
+            for (TextView v:new TextView[]{min,sec,root.<TextView>findViewById(R.id.date)}) {
+                View cell = (View)v.getParent();
+                if (Math.abs(v.getWidth()*v.getScaleX()-cell.getWidth())>3 ||
+                        Math.abs(v.getLeft()+v.getRight()-cell.getWidth())>1)
+                    throw new Exception("Misaligned clock cell in "+name);
+            }
+        }
+        // Compare the actual visible edges. Equal parent widths alone missed the launcher issue.
+        if (theme==ClockWidget.CLEAR) {
+            for (View line:new View[]{row,calendar,lunar}) {
+                Bitmap ink = Bitmap.createBitmap(line.getWidth(),line.getHeight(),Bitmap.Config.ARGB_8888);
+                line.draw(new Canvas(ink));
+                int left=ink.getWidth(), right=-1;
+                for (int y=0;y<ink.getHeight();y++) for (int x=0;x<ink.getWidth();x++) {
+                    if ((ink.getPixel(x,y)>>>24)<128) continue;
+                    left=Math.min(left,x);
+                    right=Math.max(right,x);
+                }
+                int tolerance=Math.max(4,ink.getWidth()/16);
+                if (left>tolerance || ink.getWidth()-1-right>tolerance)
+                    throw new Exception("Short clock line in "+name+": "+left+".."+right+"/"+ink.getWidth());
+            }
         }
         save(root,w,h,theme,name,c,result);
     }
