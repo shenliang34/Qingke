@@ -6,6 +6,11 @@
         <item name="android:fontFeatureSettings">tnum</item>
         <item name="android:includeFontPadding">false</item>
         <item name="android:maxLines">1</item>
+        <!-- Fit the full line in the launcher after it applies its font and actual cell size. -->
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMinTextSize">4dp</item>
+        <item name="android:autoSizeMaxTextSize">90dp</item>
+        <item name="android:autoSizeStepGranularity">1px</item>
         <item name="android:gravity">center</item>
     </style>
     <style name="BigDigit" parent="CompactDigit">

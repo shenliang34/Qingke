@@ -5,7 +5,6 @@ import android.content.SharedPreferences;
 import android.graphics.*;
 import android.graphics.drawable.Drawable;
 import android.icu.util.ChineseCalendar;
-import android.util.TypedValue;
 import android.view.View;
 import android.widget.RemoteViews;
 import java.time.LocalDate;
@@ -40,8 +39,9 @@ final class FourDays {
         cal.setTimeInMillis(date.atTime(12,0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli());
         int d = cal.get(ChineseCalendar.DAY_OF_MONTH);
         String prefix = d <= 10 ? "初" : d < 20 ? "十" : d == 20 ? "二" : d < 30 ? "廿" : "三";
-        return weekday(date) + " " + (cal.get(ChineseCalendar.IS_LEAP_MONTH) == 1 ? "闰" : "")
-                + MONTHS[cal.get(ChineseCalendar.MONTH)] + "月" + prefix + NUMBERS.charAt((d-1)%10);
+        return "农历 " + (cal.get(ChineseCalendar.IS_LEAP_MONTH) == 1 ? "闰" : "")
+                + MONTHS[cal.get(ChineseCalendar.MONTH)] + "月" + prefix + NUMBERS.charAt((d-1)%10)
+                + " " + weekday(date);
     }
 
     static void render(Context c,RemoteViews rv,int width,int height,int theme,int custom,SharedPreferences p) {
@@ -72,12 +72,12 @@ final class FourDays {
         int hour = custom != 0 ? custom : dark ? 0xFF70A9F9 : 0xFF17528A;
         int minute = custom != 0 ? custom : dark ? 0xFFF29A69 : 0xFF9A390A;
         int muted = custom != 0 ? custom : transparent ? 0xFFADBBD0 : dark ? 0xFFD8E5FF : text;
-        type(rv,R.id.time,61*scale,hour);
-        type(rv,R.id.full_minutes,61*scale,minute);
-        type(rv,R.id.minutes,42*scale,minute);
-        type(rv,R.id.seconds,19*scale,muted);
-        type(rv,R.id.date,20*scale,custom == 0 && dark ? 0xFFE2F5FF : text);
-        type(rv,R.id.lunar,13*scale,muted);
+        rv.setTextColor(R.id.time,hour);
+        rv.setTextColor(R.id.full_minutes,minute);
+        rv.setTextColor(R.id.minutes,minute);
+        rv.setTextColor(R.id.seconds,muted);
+        rv.setTextColor(R.id.date,custom == 0 && dark ? 0xFFE2F5FF : text);
+        rv.setTextColor(R.id.lunar,muted);
         rv.setTextViewText(R.id.lunar,lunar(today));
 
         Bitmap strip = Bitmap.createBitmap(context.getResources().getDisplayMetrics(),
@@ -107,10 +107,6 @@ final class FourDays {
         }
         rv.setImageViewBitmap(R.id.weather_area,strip);
         rv.setContentDescription(R.id.weather_area,description.toString());
-    }
-    private static void type(RemoteViews rv,int id,float size,int color) {
-        rv.setTextViewTextSize(id,TypedValue.COMPLEX_UNIT_DIP,size);
-        rv.setTextColor(id,color);
     }
     private void panel(Canvas canvas,float x,float y,float w,float h,boolean current) {
         paint.setColor(current && dark ? 0x40FFFFFF : card);

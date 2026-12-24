@@ -105,9 +105,9 @@ public final class RenderCheck extends Instrumentation {
     }
     static void checkFourDays(Context c,Bundle result) throws Exception {
         LocalDate date = LocalDate.of(2026,12,24);
-        if (!"周四 冬月十六".equals(FourDays.lunar(date))
-                || !FourDays.lunar(LocalDate.of(2025,7,25)).endsWith("闰六月初一")
-                || !FourDays.lunar(LocalDate.of(2026,2,17)).endsWith("正月初一"))
+        if (!"农历 冬月十六 周四".equals(FourDays.lunar(date))
+                || !"农历 闰六月初一 周五".equals(FourDays.lunar(LocalDate.of(2025,7,25)))
+                || !"农历 正月初一 周二".equals(FourDays.lunar(LocalDate.of(2026,2,17))))
             throw new Exception("Bad lunar date");
         JSONObject response = new JSONObject("{'timezone':'Asia/Shanghai','daily':{"
                 + "'time':['2026-12-30','2026-12-31','2027-01-01','2027-01-02'],"
@@ -135,9 +135,15 @@ public final class RenderCheck extends Instrumentation {
         drawFour(c,233,104,3,true,0,sample,"fourSmall",result);
         drawFour(c,250,110,2,false,0,sample,"fourNoSeconds",result);
         drawFour(c,360,192,0,true,0xFFB8F4FF,null,"fourOffline",result);
+        drawFour(c,340,184,0,true,0,sample,"fourWideDigits",result,true);
+        drawFour(c,233,104,3,false,0,sample,"fourWideNoSeconds",result,true);
     }
     private static void drawFour(Context c,int width,int height,int theme,boolean seconds,int color,
                                  Forecast data,String name,Bundle result) throws Exception {
+        drawFour(c,width,height,theme,seconds,color,data,name,result,false);
+    }
+    private static void drawFour(Context c,int width,int height,int theme,boolean seconds,int color,
+                                 Forecast data,String name,Bundle result,boolean wide) throws Exception {
         RemoteViews rv = ClockWidget.render(c,width,height,false,theme,color,true);
         LocalDate date = LocalDate.of(2026,12,24);
         new FourDays(c,theme,color).bind(rv,width,height,seconds,date,date,
@@ -150,7 +156,16 @@ public final class RenderCheck extends Instrumentation {
                 (root.findViewById(R.id.full_minutes).getVisibility()==View.VISIBLE) == seconds)
             throw new Exception("Seconds switch");
         int[] ids = {R.id.time,R.id.minutes,R.id.seconds,R.id.full_minutes,R.id.date,R.id.lunar};
-        String[] values = {"21","13","44","13","2026 12 24"};
+        String[] values = {"23","11","44","11","2026 12 24"};
+        if (wide) {
+            // Some launchers override the condensed face and allocate less than the reported width.
+            width = Math.round(width * .91f);
+            for (int id:ids) {
+                TextView v = root.findViewById(id);
+                v.setTextScaleX(Math.max(1f, v.getTextScaleX()) * 1.2f);
+            }
+            ((TextView)root.findViewById(R.id.lunar)).setText(FourDays.lunar(LocalDate.of(2025,7,25)));
+        }
         for (int i=0;i<values.length;i++) {
             TextClock clock = root.findViewById(ids[i]);
             refreshClock(clock);
@@ -167,6 +182,7 @@ public final class RenderCheck extends Instrumentation {
             TextView v = root.findViewById(id);
             if (id==R.id.full_minutes ? seconds : !seconds && (id==R.id.minutes || id==R.id.seconds)) continue;
             if (v.getHeight() <= 0 || v.getLayout().getLineWidth(0)>v.getWidth()+1
+                    || v.getLayout().getLineCount() != 1
                     || v.getLayout().getLineEnd(0) != v.getText().length()
                     || v.getLayout().getLineLeft(0)-v.getScrollX() >= v.getWidth()
                     || v.getLayout().getEllipsisCount(0)>0 || (color!=0 && v.getCurrentTextColor()!=color))
