@@ -128,7 +128,7 @@ final class UpdatePackage {
             JSONObject info = metadata(new URL(base + "Qingke.json"));
             if (info != null) {
                 long version = info.getLong("versionCode");
-                if (version == code(current)) throw new Notice("已是最新版本。");
+                if (version == code(current)) throw new Notice("已是最新版本。当前版本 " + version(current) + "。");
                 if (version < code(current)) throw new Notice("当前安装的版本比发布版更新。");
                 hash = info.getString("sha256");
                 long size = info.getLong("size");
@@ -149,7 +149,8 @@ final class UpdatePackage {
             if (status == 404) throw new Notice("未找到安装包。请确认仓库公开，且最新正式版已附上 Qingke.apk。");
             if (status != 200) throw new Notice("GitHub 返回 " + status + "，请稍后重试或选择本地 APK。");
             String etag = conn.getHeaderField("ETag");
-            if (etag != null && !etag.isEmpty() && etag.equals(previousETag))
+            // An old ETag must never override a manifest that advertises a newer build.
+            if (hash == null && etag != null && !etag.isEmpty() && etag.equals(previousETag))
                 throw new Notice("已是最新版本。");
             try (InputStream in = conn.getInputStream()) {
                 copy(in,target,conn.getContentLengthLong(),progress);

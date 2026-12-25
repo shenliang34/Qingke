@@ -1,4 +1,12 @@
 <resources>
+    <!-- Distinct root IDs force reinflation when returning to the default clock. -->
+    <item type="layout" name="widget_square">@layout/widget</item>
+    <item type="layout" name="widget_four_square">@layout/widget_four_days</item>
+    <style name="SquarePair" parent="CompactDigit">
+        <item name="android:fontFamily">@font/qingke_square</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:scaleY">0.97</item>
+    </style>
     <style name="DigitRow">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">0dp</item>

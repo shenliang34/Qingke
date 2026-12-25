@@ -18,10 +18,16 @@ final class FourDays {
     private final Context context;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
     private final int text, accent, card, border, custom;
-    private final boolean dark, transparent;
+    private final boolean dark, transparent, square;
+    private final Typeface dayNumber;
 
     FourDays(Context c,int theme,int custom) {
+        this(c,theme,custom,false);
+    }
+    FourDays(Context c,int theme,int custom,boolean square) {
         context = c;
+        this.square = square;
+        dayNumber = square ? c.getResources().getFont(R.font.qingke_square) : Typeface.DEFAULT_BOLD;
         this.custom = custom;
         transparent = theme == ClockWidget.CLEAR;
         dark = theme == 0 || transparent;
@@ -44,7 +50,7 @@ final class FourDays {
                 + " " + weekday(date);
     }
 
-    static void render(Context c,RemoteViews rv,int width,int height,int theme,int custom,SharedPreferences p) {
+    static void render(Context c,RemoteViews rv,int width,int height,int theme,int custom,SharedPreferences p,boolean square) {
         boolean valid = !Weather.expired(p);
         Forecast forecast = valid ? Forecast.read(p) : null;
         int code = valid ? p.getInt("code",-1) : -1;
@@ -52,7 +58,7 @@ final class FourDays {
                 : p.contains("updated") ? "待刷新" : "待更新";
         String temp = valid ? p.getInt("temp",0) + "℃" : "–℃";
         LocalDate today = LocalDate.now();
-        new FourDays(c,theme,custom).bind(rv,width,height,p.getBoolean("seconds",true),today,
+        new FourDays(c,theme,custom,square).bind(rv,width,height,p.getBoolean("seconds",true),today,
                 forecast == null ? today : LocalDate.now(forecast.zone),Weather.displayCity(p) + "  " + condition,
                 code,p.getBoolean("day",true),temp,forecast);
     }
@@ -67,6 +73,10 @@ final class FourDays {
         int bottom = transparent ? 0 : Math.round((height-HEIGHT*scale)*density*.62f);
         rv.setViewPadding(R.id.content,side,0,side,bottom);
         rv.setViewPadding(R.id.clock_area,0,0,Math.round(4*pixels),0);
+        if (square) {
+            int pad = Math.round(3*pixels);
+            rv.setViewPadding(R.id.minute_stack,0,pad,0,pad);
+        }
         rv.setViewVisibility(R.id.minute_stack,seconds ? View.VISIBLE : View.GONE);
         rv.setViewVisibility(R.id.full_minutes,seconds ? View.GONE : View.VISIBLE);
         int hour = custom != 0 ? custom : dark ? 0xFF70A9F9 : 0xFF17528A;
@@ -138,7 +148,7 @@ final class FourDays {
     private void label(Canvas canvas,String value,float x,float y,float size,float width,int color,
                        boolean bold,boolean center) {
         paint.setTextAlign(center ? Paint.Align.CENTER : Paint.Align.LEFT);
-        paint.setTypeface(bold ? Typeface.DEFAULT_BOLD : Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        paint.setTypeface(bold ? dayNumber : Typeface.create("sans-serif-medium",Typeface.NORMAL));
         paint.setColor(color);
         paint.setTextSize(size);
         float measured = paint.measureText(value);

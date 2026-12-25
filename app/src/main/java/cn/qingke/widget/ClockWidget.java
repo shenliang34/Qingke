@@ -17,8 +17,10 @@ import java.time.ZoneId;
 
 public final class ClockWidget extends AppWidgetProvider {
     static final String FOUR_DAYS = "fourDays";
+    static final String SQUARE = "squareClock";
     private static final String ROLLOVER = "cn.qingke.widget.ROLLOVER";
     static boolean fourDays(SharedPreferences p) { return p.getBoolean(FOUR_DAYS,false); }
+    static boolean square(SharedPreferences p) { return p.getBoolean(SQUARE,false); }
     static final int CLEAR = 3;
     static final int[] ART = {R.drawable.dusk, R.drawable.mist, R.drawable.dawn, 0};
     static final String[] NAMES = {"星夜", "江南", "晨曦", "透明"};
@@ -67,16 +69,28 @@ public final class ClockWidget extends AppWidgetProvider {
         return render(c,width,height,preview,theme,custom,fourDays(Weather.prefs(c)));
     }
     static RemoteViews render(Context c, int width, int height, boolean preview, int theme, int custom, boolean four) {
+        return render(c,width,height,preview,theme,custom,four,square(Weather.prefs(c)));
+    }
+    static RemoteViews render(Context c, int width, int height, boolean preview, int theme, int custom,
+                              boolean four, boolean square) {
         SharedPreferences p = Weather.prefs(c);
-        RemoteViews rv = new RemoteViews(c.getPackageName(), four ? R.layout.widget_four_days : R.layout.widget);
+        int layout = four ? R.layout.widget_four_days : R.layout.widget;
+        if (square) layout = four ? R.layout.widget_four_square : R.layout.widget_square;
+        RemoteViews rv = new RemoteViews(c.getPackageName(),layout);
+        if (square) {
+            // TextClock has no remote typeface setter. Replace just the clock, before binding its views.
+            rv.removeAllViews(R.id.clock_area);
+            rv.addView(R.id.clock_area,new RemoteViews(c.getPackageName(),
+                    four ? R.layout.clock_four_square : R.layout.clock_classic_square));
+        }
         if (theme == CLEAR) rv.setImageViewResource(R.id.art, 0);
         else rv.setImageViewBitmap(R.id.art, roundedArt(c, theme));
-        if (four) FourDays.render(c,rv,width,height,theme,custom,p);
-        else classic(c,rv,width,height,theme,custom,p);
+        if (four) FourDays.render(c,rv,width,height,theme,custom,p,square);
+        else classic(c,rv,width,height,theme,custom,p,square);
         if (!preview) clicks(c,rv,p);
         return rv;
     }
-    private static void classic(Context c, RemoteViews rv, int width, int height, int theme, int custom, SharedPreferences p) {
+    private static void classic(Context c, RemoteViews rv, int width, int height, int theme, int custom, SharedPreferences p, boolean square) {
         rv.setViewVisibility(R.id.seconds, p.getBoolean("seconds",true) ? View.VISIBLE : View.GONE);
         int main = custom != 0 ? custom : MAIN[theme];
         int sub = custom != 0 ? custom : SUB[theme];
@@ -107,8 +121,10 @@ public final class ClockWidget extends AppWidgetProvider {
         int top = Math.round(Math.max(3, (height * center - 39 * scale)) * density);
         rv.setViewPadding(R.id.content, inset, top, inset, 0);
         rv.setViewPadding(R.id.reading, 0, Math.round(11 * scale * density), 0, 0);
-        size(rv, R.id.time, 56 * scale);
-        size(rv, R.id.seconds, 28 * scale);
+        float clockSize = (square ? 45 : 56) * scale;
+        if (Build.VERSION.SDK_INT < 31) clockSize = Math.min(44,clockSize);
+        size(rv, R.id.time, clockSize);
+        size(rv, R.id.seconds, clockSize/2);
         size(rv, R.id.date, 14 * scale);
         size(rv, R.id.temp, (temperature.length() >= 4 ? 31 : 37) * scale);
         float units = forecast.length() - 1.95f;
@@ -120,8 +136,6 @@ public final class ClockWidget extends AppWidgetProvider {
             rv.setViewLayoutWidth(R.id.weather_icon, 41 * scale, TypedValue.COMPLEX_UNIT_DIP);
             rv.setViewLayoutHeight(R.id.weather_icon, 41 * scale, TypedValue.COMPLEX_UNIT_DIP);
         } else {
-            size(rv, R.id.time, Math.min(44, 56 * scale));
-            size(rv, R.id.seconds, Math.min(22, 28 * scale));
             size(rv, R.id.temp, Math.min(29, 32 * scale));
         }
     }

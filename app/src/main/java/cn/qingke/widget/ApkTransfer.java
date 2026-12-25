@@ -5,10 +5,15 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.UUID;
 
 /** Reuse only byte-identical artwork. The finished APK still goes through Android signature checks. */
 final class ApkTransfer {
     static HttpURLConnection open(URL url, String range) throws IOException {
+        // Only the mutable Latest redirect needs a fresh URL. Never rewrite a signed asset URL.
+        boolean latest = "github.com".equals(url.getHost()) && url.getQuery() == null
+                && url.getPath().contains("/releases/latest/download/");
+        if (latest) url = new URL(url, url.getPath() + "?check=" + UUID.randomUUID());
         for (int i = 0; i < 6; i++) {
             String host = url.getHost();
             if (!"https".equals(url.getProtocol()) || !(host.equals("github.com")
@@ -19,6 +24,7 @@ final class ApkTransfer {
             conn.setConnectTimeout(12000);
             conn.setReadTimeout(20000);
             conn.setUseCaches(false);
+            if (latest && i == 0) conn.setRequestProperty("Cache-Control","no-cache");
             conn.setRequestProperty("Accept-Encoding","identity");
             conn.setRequestProperty("User-Agent","Qingke Android");
             if (range != null) conn.setRequestProperty("Range","bytes=" + range);

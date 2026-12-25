@@ -54,6 +54,7 @@ public final class RenderCheck extends Instrumentation {
                 checkLocation(c,out);
                 for (int i=0; i<ClockWidget.NAMES.length; i++) draw(c,356,166,i,"theme"+i,out);
                 draw(c,340,184,ClockWidget.CLEAR,"transparent",out);
+                draw(c,233,104,0,"classicSquare",out,true);
                 testPalette(c,out);
                 checkFourDays(c,out);
                 out.putString("weather",ClockWidget.weatherIntent(c).resolveActivity(c.getPackageManager()).flattenToShortString());
@@ -137,6 +138,9 @@ public final class RenderCheck extends Instrumentation {
         drawFour(c,360,192,0,true,0xFFB8F4FF,null,"fourOffline",result);
         drawFour(c,340,184,0,true,0,sample,"fourWideDigits",result,true);
         drawFour(c,233,104,3,false,0,sample,"fourWideNoSeconds",result,true);
+        drawFour(c,340,184,0,true,0,sample,"square",result,false,true);
+        drawFour(c,233,104,3,true,0,sample,"squareSmall",result,false,true);
+        drawFour(c,250,110,2,false,0xFF302050,sample,"squareNoSeconds",result,false,true);
     }
     private static void drawFour(Context c,int width,int height,int theme,boolean seconds,int color,
                                  Forecast data,String name,Bundle result) throws Exception {
@@ -144,9 +148,13 @@ public final class RenderCheck extends Instrumentation {
     }
     private static void drawFour(Context c,int width,int height,int theme,boolean seconds,int color,
                                  Forecast data,String name,Bundle result,boolean wide) throws Exception {
-        RemoteViews rv = ClockWidget.render(c,width,height,false,theme,color,true);
+        drawFour(c,width,height,theme,seconds,color,data,name,result,wide,false);
+    }
+    private static void drawFour(Context c,int width,int height,int theme,boolean seconds,int color,
+                                 Forecast data,String name,Bundle result,boolean wide,boolean square) throws Exception {
+        RemoteViews rv = ClockWidget.render(c,width,height,false,theme,color,true,square);
         LocalDate date = wide ? LocalDate.of(2025,7,25) : LocalDate.of(2026,12,24);
-        new FourDays(c,theme,color).bind(rv,width,height,seconds,date,date,
+        new FourDays(c,theme,color,square).bind(rv,width,height,seconds,date,date,
                 data == null ? "未定位  待更新" : "宝山区  阴",data == null ? -1 : 3,true,data == null ? "–℃":"8℃",data);
         View root = rv.apply(c,new FrameLayout(c));
         if (!root.findViewById(R.id.clock_area).hasOnClickListeners() ||
@@ -228,7 +236,8 @@ public final class RenderCheck extends Instrumentation {
                 }
                 int tolerance=Math.max(4,ink.getWidth()/16);
                 if (left>tolerance || ink.getWidth()-1-right>tolerance)
-                    throw new Exception("Short clock line in "+name+": "+left+".."+right+"/"+ink.getWidth());
+                    throw new Exception("Short "+(line==row ? "time" : line==calendar ? "date" : "lunar")
+                            +" line in "+name+": "+left+".."+right+"/"+ink.getWidth());
             }
         }
         save(root,w,h,theme,name,c,result);
@@ -238,7 +247,10 @@ public final class RenderCheck extends Instrumentation {
         else clock.setTimeZone(java.util.TimeZone.getDefault().getID());
     }
     private void draw(Context c,int width,int height,int theme,String name,Bundle result) throws Exception {
-        RemoteViews rv = ClockWidget.render(c,width,height,false,theme,0,false);
+        draw(c,width,height,theme,name,result,false);
+    }
+    private void draw(Context c,int width,int height,int theme,String name,Bundle result,boolean square) throws Exception {
+        RemoteViews rv = ClockWidget.render(c,width,height,false,theme,0,false,square);
         View root = rv.apply(c,new FrameLayout(c));
         float d = c.getResources().getDisplayMetrics().density;
         int w = Math.round(d*width), h = Math.round(d*height);

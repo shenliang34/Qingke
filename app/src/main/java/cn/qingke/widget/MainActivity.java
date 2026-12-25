@@ -109,7 +109,7 @@ public final class MainActivity extends Activity {
                 boolean split = w >= dp(480) && (w > h || w >= dp(760));
                 boolean compact = h < dp(split ? 380 : 680);
                 setOrientation(split ? HORIZONTAL : VERTICAL);
-                // Reserve the footer first. The six settings share the remaining space.
+                // Reserve the footer first. Settings share the remaining space.
                 LinearLayout.LayoutParams left = (LinearLayout.LayoutParams)appearance.getLayoutParams();
                 LinearLayout.LayoutParams right = (LinearLayout.LayoutParams)controls.getLayoutParams();
                 left.width = split ? w/2 : MATCH;
@@ -236,6 +236,30 @@ public final class MainActivity extends Activity {
                         refresh();
                     }
                 }).setNegativeButton("取消",null).create()));
+        divider(settings);
+        LinearLayout font = row(settings,R.drawable.ic_font,"时钟字体");
+        String[] faces = {"默认","方形粗体"};
+        TextView face = label(faces[ClockWidget.square(prefs) ? 1 : 0],14,MUTED,false);
+        add(font,face,WRAP,WRAP,0,0,0);
+        add(font,icon(R.drawable.ic_next,MUTED),17,17,0,6,0);
+        font.setOnClickListener(v -> {
+            ArrayAdapter<String> samples = new ArrayAdapter<String>(this,android.R.layout.simple_list_item_single_choice,
+                    new String[]{"12:38    " + faces[0],"12:38    " + faces[1]}) {
+                @Override public View getView(int position,View reuse,ViewGroup parent) {
+                    TextView item = (TextView)super.getView(position,reuse,parent);
+                    item.setTypeface(position==1 ? getResources().getFont(R.font.qingke_square)
+                            : Typeface.create(ClockWidget.fourDays(prefs) ? "sans-serif-black" : "sans-serif-medium",0));
+                    return item;
+                }
+            };
+            showDialogCard(new AlertDialog.Builder(this).setTitle("时钟字体")
+                    .setSingleChoiceItems(samples,ClockWidget.square(prefs) ? 1 : 0,(dialog,index) -> {
+                        dialog.dismiss();
+                        prefs.edit().putBoolean(ClockWidget.SQUARE,index==1).apply();
+                        face.setText(faces[index]);
+                        apply();
+                    }).setNegativeButton("取消",null).create());
+        });
         divider(settings);
         LinearLayout color = row(settings,R.drawable.ic_type,"文字颜色");
         swatch = new View(this);
