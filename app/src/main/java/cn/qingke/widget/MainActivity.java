@@ -255,9 +255,14 @@ public final class MainActivity extends Activity {
             showDialogCard(new AlertDialog.Builder(this).setTitle("时钟字体")
                     .setSingleChoiceItems(samples,ClockWidget.square(prefs) ? 1 : 0,(dialog,index) -> {
                         dialog.dismiss();
-                        prefs.edit().putBoolean(ClockWidget.SQUARE,index==1).apply();
-                        face.setText(faces[index]);
-                        apply();
+                        Runnable select = () -> {
+                            prefs.edit().putBoolean(ClockWidget.SQUARE,index==1)
+                                    .putBoolean(ClockService.ENABLED,index==1).apply();
+                            face.setText(faces[index]);
+                            apply();
+                        };
+                        if (index==1 && !prefs.getBoolean(ClockService.ENABLED,false)) confirmClock(select);
+                        else select.run();
                     }).setNegativeButton("取消",null).create());
         });
         divider(settings);
@@ -360,7 +365,7 @@ public final class MainActivity extends Activity {
                     if (color == 0) prefs.edit().remove(key).apply();
                     else prefs.edit().putInt(key,color).apply();
                     decorate();
-                    ClockWidget.updateAll(this);
+                    updateWidgets();
                 });
         editor.setOnDismissListener(d -> { preview.removeCallbacks(colorPreview); draftColor = null; showPreview(); });
         editor.show();
@@ -392,7 +397,16 @@ public final class MainActivity extends Activity {
         root.setOnClickListener(null);
         preview.addView(root, new FrameLayout.LayoutParams(MATCH,MATCH));
     }
-    private void apply() { showPreview(); ClockWidget.updateAll(this); }
+    private void updateWidgets() {
+        ClockWidget.updateAll(this);
+        ClockService.sync(this);
+    }
+    private void apply() { showPreview(); updateWidgets(); }
+    private void confirmClock(Runnable enable) {
+        showDialogCard(new AlertDialog.Builder(this).setTitle("启用方形时钟？")
+                .setMessage("为避免桌面替换字体，晴刻会自行绘制数字。有桌面组件时将运行前台服务并发送持续通知。解锁亮屏时每秒刷新，可能增加耗电；关闭秒数后每分钟刷新，熄屏暂停。切回默认字体可关闭服务。")
+                .setPositiveButton("启用",(d,w) -> enable.run()).setNegativeButton("取消",null).create());
+    }
     private void instructions() {
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle("把晴刻放到桌面")
                 .setMessage("长按桌面空白处，打开「添加小部件」，找到「晴刻」并拖到桌面。小米手机可在「安卓小部件」列表中查找。请预留 4 × 2 格空间。\n\n点时间打开闹钟，点天气打开小米天气，点组件空白处打开晴刻。小米天气的城市由天气应用管理。\n\n在「显示模式」切换经典和四日天气。选择「透明」可直接显示在壁纸上。各主题可单独设置文字颜色，所有晴刻组件共用设置。")
@@ -424,6 +438,16 @@ public final class MainActivity extends Activity {
     }
     @Override public void onResume() {
         super.onResume();
+        if (ClockWidget.square(prefs)) {
+            if (!prefs.contains(ClockService.ENABLED)) {
+                // Existing square-font users have not opted in to a foreground service.
+                prefs.edit().putBoolean(ClockService.ENABLED,false).apply();
+                confirmClock(() -> {
+                    prefs.edit().putBoolean(ClockService.ENABLED,true).apply();
+                    updateWidgets();
+                });
+            } else if (!ClockService.painting()) ClockService.sync(this);
+        }
         if (askingPermission || locating != null || fetching) return;
         status(); showPreview();
         if (!prefs.getBoolean("locationOffered",false)) {

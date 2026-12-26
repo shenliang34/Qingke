@@ -141,6 +141,41 @@ public final class RenderCheck extends Instrumentation {
         drawFour(c,340,184,0,true,0,sample,"square",result,false,true);
         drawFour(c,233,104,3,true,0,sample,"squareSmall",result,false,true);
         drawFour(c,250,110,2,false,0xFF302050,sample,"squareNoSeconds",result,false,true);
+        for (boolean four:new boolean[]{false,true}) for (boolean seconds:new boolean[]{false,true})
+            painted(c,four,seconds,result);
+    }
+    private static void painted(Context c,boolean four,boolean seconds,Bundle result) throws Exception {
+        Context host = new android.content.ContextWrapper(c) {
+            @Override public boolean isRestricted() { return true; }
+        };
+        int width = seconds ? 340 : 233, height = seconds ? 184 : 104;
+        java.time.LocalDateTime now = java.time.LocalDateTime.of(2026,12,26,17,41,58);
+        RemoteViews full = ClockWidget.render(c,width,height,false,3,0,four,true,now);
+        PaintedClock clock = new PaintedClock(c,four,seconds,3,0);
+        clock.bind(full,now);
+        View root = full.apply(host,new FrameLayout(host));
+        if (!four) refreshClock(root.findViewById(R.id.date));
+        ImageView hr = root.findViewById(R.id.paint_hour), sec = root.findViewById(R.id.paint_second);
+        if (hr.getDrawable()==null || (sec.getVisibility()==View.VISIBLE)!=seconds || root.findViewById(R.id.time)!=null)
+            throw new Exception("Missing bitmap clock");
+        int layout = four ? R.layout.widget_four_square : R.layout.widget_square;
+        if (seconds) {
+            RemoteViews delta = new RemoteViews(c.getPackageName(),layout);
+            clock.tick(delta,now.plusSeconds(1),false);
+            delta.reapply(host,root);
+            if (!(four ? "59" : ":59").contentEquals(sec.getContentDescription())) throw new Exception("Second tick");
+        }
+        RemoteViews minute = new RemoteViews(c.getPackageName(),layout);
+        clock.tick(minute,now.plusSeconds(2),true);
+        minute.reapply(host,root);
+        if (!(four ? "42" : "17:42").contentEquals((four ? root.findViewById(R.id.paint_minute) : hr).getContentDescription()))
+            throw new Exception("Minute tick");
+        float d = c.getResources().getDisplayMetrics().density;
+        int w = Math.round(width*d), h = Math.round(height*d);
+        root.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));
+        root.layout(0,0,w,h);
+        if (hr.getHeight()<=0 || hr.getWidth()<=0 || (seconds && sec.getHeight()<=0)) throw new Exception("Empty clock");
+        save(root,w,h,3,"paint"+(four ? "Four" : "Classic")+(seconds ? "Seconds" : ""),c,result);
     }
     private static void drawFour(Context c,int width,int height,int theme,boolean seconds,int color,
                                  Forecast data,String name,Bundle result) throws Exception {

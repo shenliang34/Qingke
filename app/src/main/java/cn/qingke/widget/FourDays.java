@@ -37,6 +37,11 @@ final class FourDays {
         border = dark ? 0x88FFFFFF : 0x66516167;
     }
 
+    int hourColor() { return custom != 0 ? custom : dark ? 0xFF70A9F9 : 0xFF17528A; }
+    int minuteColor() { return custom != 0 ? custom : dark ? 0xFFF29A69 : 0xFF9A390A; }
+    int mutedColor() { return custom != 0 ? custom : transparent ? 0xFFADBBD0 : dark ? 0xFFD8E5FF : text; }
+    int dateColor() { return custom == 0 && dark ? 0xFFE2F5FF : text; }
+
     static String weekday(LocalDate date) {
         return "周" + "一二三四五六日".charAt(date.getDayOfWeek().getValue()-1);
     }
@@ -79,15 +84,12 @@ final class FourDays {
         }
         rv.setViewVisibility(R.id.minute_stack,seconds ? View.VISIBLE : View.GONE);
         rv.setViewVisibility(R.id.full_minutes,seconds ? View.GONE : View.VISIBLE);
-        int hour = custom != 0 ? custom : dark ? 0xFF70A9F9 : 0xFF17528A;
-        int minute = custom != 0 ? custom : dark ? 0xFFF29A69 : 0xFF9A390A;
-        int muted = custom != 0 ? custom : transparent ? 0xFFADBBD0 : dark ? 0xFFD8E5FF : text;
-        rv.setTextColor(R.id.time,hour);
-        rv.setTextColor(R.id.full_minutes,minute);
-        rv.setTextColor(R.id.minutes,minute);
-        rv.setTextColor(R.id.seconds,muted);
-        rv.setTextColor(R.id.date,custom == 0 && dark ? 0xFFE2F5FF : text);
-        bindLunar(rv,lunar(today),muted,pixels);
+        rv.setTextColor(R.id.time,hourColor());
+        rv.setTextColor(R.id.full_minutes,minuteColor());
+        rv.setTextColor(R.id.minutes,minuteColor());
+        rv.setTextColor(R.id.seconds,mutedColor());
+        rv.setTextColor(R.id.date,dateColor());
+        bindLunar(rv,lunar(today),mutedColor(),pixels);
 
         Bitmap strip = Bitmap.createBitmap(context.getResources().getDisplayMetrics(),
                 Math.max(1,Math.round(WIDTH*pixels)), Math.max(1,Math.round(HEIGHT*pixels)),Bitmap.Config.ARGB_8888);

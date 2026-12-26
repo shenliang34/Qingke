@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+    <LinearLayout android:id="@+id/digits" android:layout_width="match_parent" android:layout_height="52dp"
+        android:orientation="horizontal" android:baselineAligned="false">
+        <ImageView android:id="@+id/paint_hour" android:layout_width="0dp" android:layout_weight="3.6"
+            android:layout_height="match_parent" android:scaleType="fitXY"/>
+        <ImageView android:id="@+id/paint_second" android:layout_width="0dp" android:layout_weight="1"
+            android:layout_height="match_parent" android:scaleType="fitXY"/>
+    </LinearLayout>
+    <TextClock style="@style/WidgetType" android:id="@+id/date" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:format12Hour="@string/date_format"
+        android:format24Hour="@string/date_format" android:paddingStart="2dp"
+        android:textSize="12dp" android:includeFontPadding="false" android:singleLine="true"/>
+</LinearLayout>

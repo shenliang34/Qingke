@@ -13,6 +13,7 @@ import android.util.TypedValue;
 import android.view.View;
 import android.widget.RemoteViews;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 
 public final class ClockWidget extends AppWidgetProvider {
@@ -26,7 +27,7 @@ public final class ClockWidget extends AppWidgetProvider {
     static final String[] NAMES = {"星夜", "江南", "晨曦", "透明"};
     static final int[] MAIN = {0xFFFFFFFF, 0xFF123C40, 0xFF482F38, Color.WHITE};
     private static final int[] SUB = {0xFFF1F4FF, 0xFF234D4E, 0xFF634438, Color.WHITE};
-    private static final int[] ACCENT = {0xFFFFD399, 0xFF087775, 0xFFB44823, Color.WHITE};
+    static final int[] ACCENT = {0xFFFFD399, 0xFF087775, 0xFFB44823, Color.WHITE};
     static String colorKey(int theme) { return "textColor_" + theme; }
     private static Bitmap bitmap;
     private static int lastArt = -1;
@@ -73,15 +74,22 @@ public final class ClockWidget extends AppWidgetProvider {
     }
     static RemoteViews render(Context c, int width, int height, boolean preview, int theme, int custom,
                               boolean four, boolean square) {
+        return render(c,width,height,preview,theme,custom,four,square,null);
+    }
+    static RemoteViews render(Context c,int width,int height,boolean preview,int theme,int custom,
+                              boolean four,boolean square,LocalDateTime paintedTime) {
         SharedPreferences p = Weather.prefs(c);
         int layout = four ? R.layout.widget_four_days : R.layout.widget;
         if (square) layout = four ? R.layout.widget_four_square : R.layout.widget_square;
         RemoteViews rv = new RemoteViews(c.getPackageName(),layout);
         if (square) {
-            // TextClock has no remote typeface setter. Replace just the clock, before binding its views.
+            // Never install a snapshot without a running ticker. TextClock remains live
+            // during sleep, when the service is unavailable, and in the app preview.
+            PaintedClock clock = paintedTime == null ? null : new PaintedClock(c,four,p.getBoolean("seconds",true),theme,custom);
+            int face = clock != null ? clock.layout() : four ? R.layout.clock_four_square : R.layout.clock_classic_square;
             rv.removeAllViews(R.id.clock_area);
-            rv.addView(R.id.clock_area,new RemoteViews(c.getPackageName(),
-                    four ? R.layout.clock_four_square : R.layout.clock_classic_square));
+            rv.addView(R.id.clock_area,new RemoteViews(c.getPackageName(),face));
+            if (clock != null) clock.bind(rv,paintedTime);
         }
         if (theme == CLEAR) rv.setImageViewResource(R.id.art, 0);
         else rv.setImageViewBitmap(R.id.art, roundedArt(c, theme));
@@ -167,7 +175,10 @@ public final class ClockWidget extends AppWidgetProvider {
         int h = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 138);
         if (w <= 0) w = 300;
         if (h <= 0) h = 138;
-        manager.updateAppWidget(id, render(c, w, h, false));
+        SharedPreferences p = Weather.prefs(c);
+        int theme = p.getInt("theme",0);
+        manager.updateAppWidget(id,render(c,w,h,false,theme,p.getInt(colorKey(theme),0),
+                fourDays(p),square(p),ClockService.painting() ? LocalDateTime.now() : null));
     }
     static void updateAll(Context c) {
         AppWidgetManager manager = AppWidgetManager.getInstance(c);
@@ -202,6 +213,8 @@ public final class ClockWidget extends AppWidgetProvider {
     @Override public void onUpdate(Context c, AppWidgetManager manager, int[] ids) {
         for (int id : ids) update(c, manager, id, manager.getAppWidgetOptions(id));
         schedule(c,ids.length > 0);
+        // Recollect all IDs when a second instance is added or the launcher restores widgets.
+        ClockService.sync(c);
         SharedPreferences p = Weather.prefs(c);
         if (p.contains("coords") && (Forecast.needed(p)
                 || System.currentTimeMillis() - p.getLong("updated",0) > 45 * 60_000L))
@@ -210,5 +223,10 @@ public final class ClockWidget extends AppWidgetProvider {
     @Override public void onAppWidgetOptionsChanged(Context c, AppWidgetManager manager, int id, Bundle options) {
         update(c, manager, id, options);
     }
-    @Override public void onDisabled(Context c) { schedule(c,false); WeatherJob.cancel(c); }
+    @Override public void onDeleted(Context c,int[] ids) { ClockService.sync(c); }
+    @Override public void onDisabled(Context c) {
+        c.stopService(new Intent(c,ClockService.class));
+        schedule(c,false);
+        WeatherJob.cancel(c);
+    }
 }
