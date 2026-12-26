@@ -1,20 +1,45 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="62"
-        android:baselineAligned="false" android:orientation="horizontal">
-        <ImageView android:id="@+id/paint_hour" android:layout_width="0dp" android:layout_weight="1.47"
-            android:layout_height="match_parent" android:scaleType="fitXY"/>
-        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent"
-            android:orientation="vertical">
-            <ImageView android:id="@+id/paint_minute" android:layout_width="match_parent"
-                android:layout_height="0dp" android:layout_weight="35" android:scaleType="fitXY"/>
-            <ImageView android:id="@+id/paint_second" android:layout_width="match_parent"
+<!-- Static children: a launcher may replay the entire merged RemoteViews on every tick. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background" android:layout_width="match_parent"
+    android:layout_height="match_parent" android:layoutDirection="ltr">
+    <ImageView android:id="@+id/art" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:scaleType="fitXY" android:importantForAccessibility="no"/>
+    <LinearLayout android:id="@+id/content" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_gravity="center" android:orientation="horizontal" android:baselineAligned="false">
+        <LinearLayout android:id="@+id/clock_area" android:layout_width="0dp" android:layout_weight="2"
+            android:layout_height="match_parent" android:orientation="vertical">
+            <LinearLayout android:id="@+id/digits" android:layout_width="match_parent" android:layout_height="0dp"
+                android:layout_weight="62" android:baselineAligned="false" android:orientation="horizontal">
+                <LinearLayout style="@style/ClockColumn" android:layout_weight="1.47" android:weightSum="62">
+                    <LinearLayout style="@style/DigitRow" android:layout_weight="51" android:id="@+id/paint_hour">
+                        <ImageView style="@style/SquareDigit" android:id="@+id/hour_tens"/>
+                        <ImageView style="@style/SquareDigit" android:id="@+id/hour_units"/>
+                    </LinearLayout>
+                </LinearLayout>
+                <LinearLayout style="@style/ClockColumn" android:layout_weight="1">
+                    <LinearLayout android:id="@+id/paint_minute" android:layout_width="match_parent"
+                        android:layout_height="0dp" android:layout_weight="38" android:orientation="vertical" android:gravity="center" android:weightSum="38">
+                        <LinearLayout style="@style/DigitRow" android:layout_weight="29">
+                            <ImageView style="@style/SquareDigit" android:id="@+id/minute_tens"/>
+                            <ImageView style="@style/SquareDigit" android:id="@+id/minute_units"/>
+                        </LinearLayout>
+                    </LinearLayout>
+                    <LinearLayout android:id="@+id/paint_second" android:layout_width="match_parent"
+                        android:layout_height="0dp" android:layout_weight="24" android:orientation="vertical" android:gravity="center" android:weightSum="24">
+                        <LinearLayout style="@style/DigitRow" android:layout_weight="17">
+                            <ImageView style="@style/SquareDigit" android:id="@+id/second_tens"/>
+                            <ImageView style="@style/SquareDigit" android:id="@+id/second_units"/>
+                        </LinearLayout>
+                    </LinearLayout>
+                </LinearLayout>
+            </LinearLayout>
+            <ImageView android:id="@+id/date_area" android:layout_width="match_parent"
                 android:layout_height="0dp" android:layout_weight="27" android:scaleType="fitXY"/>
+            <ImageView android:id="@+id/lunar" android:layout_width="match_parent"
+                android:layout_height="0dp" android:layout_weight="19" android:scaleType="fitXY"/>
         </LinearLayout>
+        <ImageView android:id="@+id/weather_area" android:layout_width="0dp" android:layout_weight="3"
+            android:layout_height="wrap_content" android:scaleType="fitXY"/>
     </LinearLayout>
-    <ImageView android:id="@+id/paint_date" android:layout_width="match_parent"
-        android:layout_height="0dp" android:layout_weight="27" android:scaleType="fitXY"/>
-    <ImageView android:id="@+id/lunar" android:layout_width="match_parent"
-        android:layout_height="0dp" android:layout_weight="19" android:scaleType="fitXY"/>
-</LinearLayout>
+</FrameLayout>

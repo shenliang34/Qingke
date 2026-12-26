@@ -409,7 +409,7 @@ public final class MainActivity extends Activity {
     }
     private void instructions() {
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle("把晴刻放到桌面")
-                .setMessage("长按桌面空白处，打开「添加小部件」，找到「晴刻」并拖到桌面。小米手机可在「安卓小部件」列表中查找。请预留 4 × 2 格空间。\n\n点时间打开闹钟，点天气打开小米天气，点组件空白处打开晴刻。小米天气的城市由天气应用管理。\n\n在「显示模式」切换经典和四日天气。选择「透明」可直接显示在壁纸上。各主题可单独设置文字颜色，所有晴刻组件共用设置。")
+                .setMessage("长按桌面空白处，打开「添加小部件」，找到「晴刻」并拖到桌面。小米手机可在「安卓小部件」列表中查找。请预留 4 × 2 格空间。\n\n点时间打开闹钟，点公历或农历打开日历，点天气打开小米天气，点组件空白处打开晴刻。小米天气的城市由天气应用管理。\n\n在「显示模式」切换经典和四日天气。选择「透明」可直接显示在壁纸上。各主题可单独设置文字颜色，所有晴刻组件共用设置。")
                 .setPositiveButton("知道了",null).create();
         showDialogCard(dialog);
     }

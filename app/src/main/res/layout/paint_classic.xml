@@ -1,15 +1,38 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
-    <LinearLayout android:id="@+id/digits" android:layout_width="match_parent" android:layout_height="52dp"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:layoutDirection="ltr">
+    <ImageView android:id="@+id/art" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:scaleType="fitXY" android:importantForAccessibility="no"/>
+    <LinearLayout android:id="@+id/content" android:layout_width="match_parent" android:layout_height="match_parent"
         android:orientation="horizontal" android:baselineAligned="false">
-        <ImageView android:id="@+id/paint_hour" android:layout_width="0dp" android:layout_weight="3.6"
-            android:layout_height="match_parent" android:scaleType="fitXY"/>
-        <ImageView android:id="@+id/paint_second" android:layout_width="0dp" android:layout_weight="1"
-            android:layout_height="match_parent" android:scaleType="fitXY"/>
+        <LinearLayout android:id="@+id/clock_area" android:layout_width="0dp" android:layout_weight="1.65"
+            android:layout_height="wrap_content" android:orientation="vertical">
+            <LinearLayout android:id="@+id/digits" android:layout_width="match_parent" android:layout_height="52dp"
+                android:orientation="horizontal" android:baselineAligned="false">
+                <LinearLayout style="@style/ClockColumn" android:layout_weight="3.6" android:weightSum="65">
+                    <LinearLayout style="@style/DigitRow" android:layout_weight="40" android:id="@+id/paint_hour">
+                        <ImageView style="@style/SquareDigit" android:id="@+id/hour_tens"/>
+                        <ImageView style="@style/SquareDigit" android:id="@+id/hour_units"/>
+                        <ImageView style="@style/SquareDigit" android:id="@+id/hour_colon" android:layout_weight="0.425"/>
+                        <ImageView style="@style/SquareDigit" android:id="@+id/minute_tens"/>
+                        <ImageView style="@style/SquareDigit" android:id="@+id/minute_units"/>
+                    </LinearLayout>
+                </LinearLayout>
+                <LinearLayout style="@style/ClockColumn" android:layout_weight="1" android:weightSum="65" android:id="@+id/paint_second">
+                    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="20"/>
+                    <LinearLayout style="@style/DigitRow" android:layout_weight="20">
+                        <ImageView style="@style/SquareDigit" android:id="@+id/second_colon" android:layout_weight="0.425"/>
+                        <ImageView style="@style/SquareDigit" android:id="@+id/second_tens"/>
+                        <ImageView style="@style/SquareDigit" android:id="@+id/second_units"/>
+                    </LinearLayout>
+                </LinearLayout>
+            </LinearLayout>
+            <TextClock style="@style/WidgetType" android:id="@+id/date" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:format12Hour="@string/date_format"
+                android:format24Hour="@string/date_format" android:paddingStart="2dp"
+                android:textSize="12dp" android:includeFontPadding="false" android:singleLine="true"/>
+        </LinearLayout>
+        <include layout="@layout/classic_weather"/>
     </LinearLayout>
-    <TextClock style="@style/WidgetType" android:id="@+id/date" android:layout_width="match_parent"
-        android:layout_height="wrap_content" android:format12Hour="@string/date_format"
-        android:format24Hour="@string/date_format" android:paddingStart="2dp"
-        android:textSize="12dp" android:includeFontPadding="false" android:singleLine="true"/>
-</LinearLayout>
+</FrameLayout>

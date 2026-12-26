@@ -155,26 +155,37 @@ public final class RenderCheck extends Instrumentation {
         clock.bind(full,now);
         View root = full.apply(host,new FrameLayout(host));
         if (!four) refreshClock(root.findViewById(R.id.date));
-        ImageView hr = root.findViewById(R.id.paint_hour), sec = root.findViewById(R.id.paint_second);
-        if (hr.getDrawable()==null || (sec.getVisibility()==View.VISIBLE)!=seconds || root.findViewById(R.id.time)!=null)
-            throw new Exception("Missing bitmap clock");
-        int layout = four ? R.layout.widget_four_square : R.layout.widget_square;
-        if (seconds) {
-            RemoteViews delta = new RemoteViews(c.getPackageName(),layout);
-            clock.tick(delta,now.plusSeconds(1),false);
+        View hr = root.findViewById(R.id.paint_hour), sec = root.findViewById(R.id.paint_second);
+        if ((sec.getVisibility()==View.VISIBLE)!=seconds || root.findViewById(R.id.time)!=null)
+            throw new Exception("Missing square clock");
+        checkTaps(root,four);
+        ImageView units = root.findViewById(R.id.second_units);
+        android.graphics.drawable.Drawable digits = units.getDrawable();
+        // A host can reapply the whole merged view. The digit and drawable must survive it.
+        full.reapply(host,root);
+        for (int i=1;i<=2;i++) {
+            RemoteViews delta = new RemoteViews(c.getPackageName(),clock.layout());
+            clock.tick(delta,now.plusSeconds(i),i==2);
             delta.reapply(host,root);
-            if (!(four ? "59" : ":59").contentEquals(sec.getContentDescription())) throw new Exception("Second tick");
+            if (root.findViewById(R.id.second_units)!=units || units.getDrawable()!=digits || digits.getCurrent()==null)
+                throw new Exception("Replaced or empty seconds view");
+            if (seconds && (digits.getLevel()!=now.plusSeconds(i).getSecond()%10 ||
+                    root.<ImageView>findViewById(R.id.second_tens).getDrawable().getLevel()!=now.plusSeconds(i).getSecond()/10))
+                throw new Exception("Second tick");
         }
-        RemoteViews minute = new RemoteViews(c.getPackageName(),layout);
-        clock.tick(minute,now.plusSeconds(2),true);
-        minute.reapply(host,root);
-        if (!(four ? "42" : "17:42").contentEquals((four ? root.findViewById(R.id.paint_minute) : hr).getContentDescription()))
+        if (root.<ImageView>findViewById(R.id.minute_units).getDrawable().getLevel()!=2)
             throw new Exception("Minute tick");
         float d = c.getResources().getDisplayMetrics().density;
         int w = Math.round(width*d), h = Math.round(height*d);
         root.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));
         root.layout(0,0,w,h);
         if (hr.getHeight()<=0 || hr.getWidth()<=0 || (seconds && sec.getHeight()<=0)) throw new Exception("Empty clock");
+        if (four && seconds) {
+            View minuteDigit = root.findViewById(R.id.minute_units);
+            if (hr.getHeight() <= minuteDigit.getHeight() || minuteDigit.getHeight() < units.getHeight()*1.5f
+                    || units.getHeight() <= 0 || minuteDigit.getWidth() != units.getWidth())
+                throw new Exception("Wrong painted minute/second proportions");
+        }
         save(root,w,h,3,"paint"+(four ? "Four" : "Classic")+(seconds ? "Seconds" : ""),c,result);
     }
     private static void drawFour(Context c,int width,int height,int theme,boolean seconds,int color,
@@ -192,9 +203,7 @@ public final class RenderCheck extends Instrumentation {
         new FourDays(c,theme,color,square).bind(rv,width,height,seconds,date,date,
                 data == null ? "未定位  待更新" : "宝山区  阴",data == null ? -1 : 3,true,data == null ? "–℃":"8℃",data);
         View root = rv.apply(c,new FrameLayout(c));
-        if (!root.findViewById(R.id.clock_area).hasOnClickListeners() ||
-                !root.findViewById(R.id.weather_area).hasOnClickListeners() || !root.hasOnClickListeners())
-            throw new Exception("Missing tap targets");
+        checkTaps(root,true);
         if ((root.findViewById(R.id.minute_stack).getVisibility()==View.VISIBLE) != seconds ||
                 (root.findViewById(R.id.full_minutes).getVisibility()==View.VISIBLE) == seconds)
             throw new Exception("Seconds switch");
@@ -277,6 +286,12 @@ public final class RenderCheck extends Instrumentation {
         }
         save(root,w,h,theme,name,c,result);
     }
+    private static void checkTaps(View root,boolean four) throws Exception {
+        if (!root.hasOnClickListeners() || !root.findViewById(R.id.digits).hasOnClickListeners() ||
+                !root.findViewById(four ? R.id.date_area : R.id.date).hasOnClickListeners() ||
+                (four && !root.findViewById(R.id.lunar).hasOnClickListeners()) ||
+                !root.findViewById(R.id.weather_area).hasOnClickListeners()) throw new Exception("Missing tap targets");
+    }
     private static void refreshClock(TextClock clock) {
         if (android.os.Build.VERSION.SDK_INT >= 30) clock.refreshTime();
         else clock.setTimeZone(java.util.TimeZone.getDefault().getID());
@@ -287,6 +302,7 @@ public final class RenderCheck extends Instrumentation {
     private void draw(Context c,int width,int height,int theme,String name,Bundle result,boolean square) throws Exception {
         RemoteViews rv = ClockWidget.render(c,width,height,false,theme,0,false,square);
         View root = rv.apply(c,new FrameLayout(c));
+        checkTaps(root,false);
         float d = c.getResources().getDisplayMetrics().density;
         int w = Math.round(d*width), h = Math.round(d*height);
         for (int id : new int[]{R.id.time,R.id.seconds,R.id.date}) refreshClock(root.findViewById(id));

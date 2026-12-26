@@ -92,7 +92,7 @@ public final class ClockService extends Service {
         LocalDateTime now = local(start);
         if (!now.toLocalDate().equals(last.toLocalDate())) { refresh(); return; }
         boolean minute = now.getMinute()!=last.getMinute() || now.getHour()!=last.getHour();
-        RemoteViews delta = new RemoteViews(getPackageName(),clock.four ? R.layout.widget_four_square : R.layout.widget_square);
+        RemoteViews delta = new RemoteViews(getPackageName(),clock.layout());
         clock.tick(delta,now,minute || !clock.seconds);
         AppWidgetManager.getInstance(this).partiallyUpdateAppWidget(ids,delta);
         last = now;

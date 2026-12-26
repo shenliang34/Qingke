@@ -8,7 +8,7 @@
         android:layout_gravity="center" android:orientation="horizontal" android:baselineAligned="false">
         <LinearLayout android:id="@+id/clock_area" android:layout_width="0dp" android:layout_weight="2"
             android:layout_height="match_parent" android:orientation="vertical">
-            <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="68"
+            <LinearLayout android:id="@+id/digits" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="68"
                 android:orientation="horizontal" android:baselineAligned="false">
                 <TextClock style="@style/ClockPair" android:id="@+id/time"
                     android:layout_marginEnd="2dp"
@@ -20,17 +20,17 @@
                     android:layout_height="match_parent" android:orientation="vertical">
                     <!-- Measure each clock at a fraction of its row, then expand the whole
                          view to the row width. Launcher fonts can override textScaleX. -->
-                    <LinearLayout style="@style/DigitRow" android:layout_weight="42" android:weightSum="1.60">
-                        <TextClock style="@style/ClockPair" android:id="@+id/minutes" android:scaleX="1.60"
+                    <LinearLayout style="@style/DigitRow" android:layout_weight="45" android:weightSum="1.50">
+                        <TextClock style="@style/ClockPair" android:id="@+id/minutes" android:scaleX="1.50"
                             android:format12Hour="mm" android:format24Hour="mm"/>
                     </LinearLayout>
-                    <LinearLayout style="@style/DigitRow" android:layout_weight="26" android:weightSum="2.55">
-                        <TextClock style="@style/ClockPair" android:id="@+id/seconds" android:scaleX="2.55"
+                    <LinearLayout style="@style/DigitRow" android:layout_weight="23" android:weightSum="2.88">
+                        <TextClock style="@style/ClockPair" android:id="@+id/seconds" android:scaleX="2.88"
                             android:format12Hour="ss" android:format24Hour="ss"/>
                     </LinearLayout>
                 </LinearLayout>
             </LinearLayout>
-            <LinearLayout style="@style/DigitRow" android:layout_weight="24" android:weightSum="1.28">
+            <LinearLayout android:id="@+id/date_area" style="@style/DigitRow" android:layout_weight="24" android:weightSum="1.28">
                 <TextClock style="@style/CompactDigit" android:id="@+id/date"
                     android:scaleX="1.28" android:scaleY="1.13"
                     android:format12Hour="yyyy MM dd" android:format24Hour="yyyy MM dd"/>

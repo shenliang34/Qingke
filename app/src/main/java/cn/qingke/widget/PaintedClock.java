@@ -8,18 +8,19 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 
-/** Only bitmaps cross into the launcher's restricted context. Dimensions are in design units. */
+/** Keep the digit views and their drawables in the host across merged RemoteViews updates. */
 final class PaintedClock {
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy MM dd",Locale.ROOT);
-    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
+    private static final DateTimeFormatter WITH_SECONDS = DateTimeFormatter.ofPattern("HH:mm:ss",Locale.ROOT);
+    private static final DateTimeFormatter WITHOUT_SECONDS = DateTimeFormatter.ofPattern("HH:mm",Locale.ROOT);
+    private final Context context;
     private final int hour, minute, secondary, date;
     final boolean four, seconds;
 
     PaintedClock(Context c,boolean four,boolean seconds,int theme,int custom) {
+        context = c;
         this.four = four;
         this.seconds = seconds;
-        paint.setTypeface(c.getResources().getFont(R.font.qingke_square));
-        paint.setTextSize(100);
         if (four) {
             FourDays palette = new FourDays(c,theme,custom);
             hour = palette.hourColor();
@@ -36,37 +37,50 @@ final class PaintedClock {
 
     void bind(RemoteViews rv,LocalDateTime now) {
         rv.setViewVisibility(R.id.paint_second,seconds ? View.VISIBLE : View.GONE);
-        if (four) image(rv,R.id.paint_date,DATE.format(now),date,124,27,5,17);
+        tint(rv,hour,R.id.hour_tens,R.id.hour_units);
+        tint(rv,minute,R.id.minute_tens,R.id.minute_units);
+        tint(rv,secondary,R.id.second_tens,R.id.second_units);
+        if (four) bindDate(rv,DATE.format(now));
+        else {
+            tint(rv,hour,R.id.hour_colon);
+            tint(rv,secondary,R.id.second_colon);
+            rv.setInt(R.id.hour_colon,"setImageLevel",10);
+            rv.setInt(R.id.second_colon,"setImageLevel",10);
+        }
         tick(rv,now,true);
     }
 
-    private static String pair(int n) { return n < 10 ? "0"+n : Integer.toString(n); }
-
-    // Do not resend weather, artwork or even HH:mm on a seconds-only update.
-    void tick(RemoteViews rv,LocalDateTime now,boolean newMinute) {
-        if (newMinute) {
-            String h = pair(now.getHour()), m = pair(now.getMinute());
-            if (four) {
-                image(rv,R.id.paint_hour,h,hour,74,62,6,51);
-                image(rv,R.id.paint_minute,m,minute,50,seconds ? 35 : 62,seconds ? 5 : 13,seconds ? 27 : 37);
-            } else image(rv,R.id.paint_hour,h+":"+m,hour,seconds ? 148 : 186,65,9,40);
-        }
-        if (seconds) {
-            String s = pair(now.getSecond());
-            if (four) image(rv,R.id.paint_second,s,secondary,50,27,2,20);
-            else image(rv,R.id.paint_second,":"+s,secondary,41,65,29,20);
-        }
+    private static void tint(RemoteViews rv,int color,int... ids) {
+        for (int id : ids) rv.setInt(id,"setColorFilter",color);
     }
 
-    private void image(RemoteViews rv,int id,String value,int color,int w,int h,int top,int height) {
-        Bitmap b = Bitmap.createBitmap(w*3,h*3,Bitmap.Config.ARGB_8888);
+    private static void pair(RemoteViews rv,int tens,int units,int value) {
+        rv.setInt(tens,"setImageLevel",value/10);
+        rv.setInt(units,"setImageLevel",value%10);
+    }
+
+    // Each tick is self-contained even if the launcher skips an intermediate update.
+    void tick(RemoteViews rv,LocalDateTime now,boolean newMinute) {
+        if (newMinute) {
+            pair(rv,R.id.hour_tens,R.id.hour_units,now.getHour());
+            pair(rv,R.id.minute_tens,R.id.minute_units,now.getMinute());
+        }
+        if (seconds) pair(rv,R.id.second_tens,R.id.second_units,now.getSecond());
+        rv.setContentDescription(R.id.digits,now.format(seconds ? WITH_SECONDS : WITHOUT_SECONDS));
+    }
+
+    private void bindDate(RemoteViews rv,String value) {
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
+        paint.setTypeface(context.getResources().getFont(R.font.qingke_square));
+        paint.setTextSize(100);
+        paint.setColor(date);
+        Bitmap b = Bitmap.createBitmap(124*3,27*3,Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(b);
-        paint.setColor(color);
-        // The tabular font has a 700/1000 cap height. Scale the advance, not the ink of
-        // each pair, so a change from 11 to 12 never moves the tens digit.
-        canvas.scale(3*w/paint.measureText(value),3*height/70f);
-        canvas.drawText(value,0,70f*(top+height)/height,paint);
-        rv.setImageViewBitmap(id,b);
-        rv.setContentDescription(id,value);
+        // Qingke Square has a 700/1000 cap height.
+        canvas.translate(0,5*3);
+        canvas.scale(b.getWidth()/paint.measureText(value),3*17/70f);
+        canvas.drawText(value,0,70,paint);
+        rv.setImageViewBitmap(R.id.date_area,b);
+        rv.setContentDescription(R.id.date_area,value);
     }
 }

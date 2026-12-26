@@ -81,21 +81,21 @@ public final class ClockWidget extends AppWidgetProvider {
         SharedPreferences p = Weather.prefs(c);
         int layout = four ? R.layout.widget_four_days : R.layout.widget;
         if (square) layout = four ? R.layout.widget_four_square : R.layout.widget_square;
-        RemoteViews rv = new RemoteViews(c.getPackageName(),layout);
-        if (square) {
-            // Never install a snapshot without a running ticker. TextClock remains live
-            // during sleep, when the service is unavailable, and in the app preview.
-            PaintedClock clock = paintedTime == null ? null : new PaintedClock(c,four,p.getBoolean("seconds",true),theme,custom);
-            int face = clock != null ? clock.layout() : four ? R.layout.clock_four_square : R.layout.clock_classic_square;
+        PaintedClock clock = square && paintedTime != null
+                ? new PaintedClock(c,four,p.getBoolean("seconds",true),theme,custom) : null;
+        RemoteViews rv = new RemoteViews(c.getPackageName(),clock == null ? layout : clock.layout());
+        // A merged partial update can replay removeAllViews. Never use it in the ticking layout.
+        if (clock != null) clock.bind(rv,paintedTime);
+        else if (square) {
             rv.removeAllViews(R.id.clock_area);
-            rv.addView(R.id.clock_area,new RemoteViews(c.getPackageName(),face));
-            if (clock != null) clock.bind(rv,paintedTime);
+            rv.addView(R.id.clock_area,new RemoteViews(c.getPackageName(),
+                    four ? R.layout.clock_four_square : R.layout.clock_classic_square));
         }
         if (theme == CLEAR) rv.setImageViewResource(R.id.art, 0);
         else rv.setImageViewBitmap(R.id.art, roundedArt(c, theme));
         if (four) FourDays.render(c,rv,width,height,theme,custom,p,square);
         else classic(c,rv,width,height,theme,custom,p,square);
-        if (!preview) clicks(c,rv,p);
+        if (!preview) clicks(c,rv,p,four);
         return rv;
     }
     private static void classic(Context c, RemoteViews rv, int width, int height, int theme, int custom, SharedPreferences p, boolean square) {
@@ -147,7 +147,7 @@ public final class ClockWidget extends AppWidgetProvider {
             size(rv, R.id.temp, Math.min(29, 32 * scale));
         }
     }
-    private static void clicks(Context c, RemoteViews rv, SharedPreferences p) {
+    private static void clicks(Context c, RemoteViews rv, SharedPreferences p, boolean four) {
         Intent settings = new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
         Intent alarms = new Intent(AlarmClock.ACTION_SHOW_ALARMS);
         if (alarms.resolveActivity(c.getPackageManager()) == null) alarms = settings;
@@ -156,7 +156,14 @@ public final class ClockWidget extends AppWidgetProvider {
         rv.setOnClickPendingIntent(android.R.id.background, open);
         Intent launch = Weather.automatic(p) ? new Intent(c, OpenWeatherActivity.class) : weatherIntent(c);
         rv.setOnClickPendingIntent(R.id.weather_area, PendingIntent.getActivity(c, 2, launch, flags));
-        rv.setOnClickPendingIntent(R.id.clock_area, PendingIntent.getActivity(c, 1, alarms, flags));
+        rv.setOnClickPendingIntent(R.id.digits, PendingIntent.getActivity(c, 1, alarms, flags));
+        Intent calendar = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALENDAR);
+        if (calendar.resolveActivity(c.getPackageManager()) == null)
+            calendar = new Intent(Intent.ACTION_VIEW, android.provider.CalendarContract.CONTENT_URI.buildUpon().appendPath("time").build());
+        PendingIntent dates = calendar.resolveActivity(c.getPackageManager()) == null ? open
+                : PendingIntent.getActivity(c,3,calendar,flags);
+        rv.setOnClickPendingIntent(four ? R.id.date_area : R.id.date,dates);
+        if (four) rv.setOnClickPendingIntent(R.id.lunar,dates);
     }
 
     static Intent weatherIntent(Context context) {

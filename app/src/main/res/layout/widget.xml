@@ -25,19 +25,6 @@
                 android:textColor="#F0F4FF" android:paddingStart="2dp" android:textSize="12dp"
                 android:includeFontPadding="false" android:singleLine="true"/>
         </LinearLayout>
-        <LinearLayout android:id="@+id/weather_area" android:layout_width="0dp" android:layout_weight="1"
-            android:layout_height="wrap_content" android:orientation="vertical" android:gravity="end">
-            <LinearLayout android:id="@+id/reading" android:layout_width="match_parent" android:layout_height="52dp"
-                android:gravity="end|center_vertical" android:orientation="horizontal" android:baselineAligned="false">
-                <ImageView android:id="@+id/weather_icon" android:layout_width="34dp" android:layout_height="34dp"
-                    android:layout_marginEnd="4dp" android:src="@drawable/partly" android:importantForAccessibility="no"/>
-                <TextView style="@style/WidgetType" android:id="@+id/temp" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:singleLine="true"
-                    android:text="23°" android:textSize="29dp" android:letterSpacing="-0.035" android:textColor="#FFFFFF"/>
-            </LinearLayout>
-            <TextView style="@style/WidgetType" android:id="@+id/weather_text" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:gravity="end" android:maxLines="1" android:ellipsize="end" android:paddingEnd="2dp"
-                android:text="杭州 · 多云" android:textColor="#F0F4FF" android:textSize="12dp" android:includeFontPadding="false"/>
-        </LinearLayout>
+        <include layout="@layout/classic_weather"/>
     </LinearLayout>
 </FrameLayout>
